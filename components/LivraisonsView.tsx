@@ -72,6 +72,10 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
   const [list, setList] = useState<Delivery[]>([]);
   const [draft, setDraft] = useState<{ title: string; client: string; message: string; networks: string[]; mode: string; kind: string; accountId: string; files: File[]; folderId?: string; folderName?: string } | null>(null);
   const [picking, setPicking] = useState<"new" | string | null>(null);
+  // Mise à jour d'une vidéo précise : choisie sur Frame, en attente jusqu'à « Valider les mises à jour »
+  const [replacing, setReplacing] = useState<{ id: string; index: number } | null>(null);
+  const [pending, setPending] = useState<Record<string, Record<number, File>>>({});
+  const [busyId, setBusyId] = useState("");
   const [open, setOpen] = useState("");
   // Liens expirés masqués du menu (supprimés automatiquement 7 jours après)
   const [showOld, setShowOld] = useState(false);
@@ -115,7 +119,33 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); }
   }
 
+  async function applyUpdates(d: Delivery) {
+    const ups = pending[d.id] ?? {};
+    setBusyId(d.id);
+    try {
+      for (const [i, f] of Object.entries(ups)) await api(`livraisons/${d.id}`, "PATCH", { action: "file", op: "replace", index: Number(i), fileId: f.fileId, name: f.name });
+      setPending((p) => { const n = { ...p }; delete n[d.id]; return n; });
+      const count = Object.keys(ups).length;
+      let mail = "";
+      if (d.client) { try { const r = await api<{ sent: number }>("clients", "POST", { action: "notify", kind: "delivery", id: d.id }); mail = r.sent ? " Client prévenu par mail." : " Pas de mail connu pour ce client."; } catch { mail = " Mail au client non envoyé."; } }
+      setMsg({ ok: true, text: `${count} vidéo${count > 1 ? "s" : ""} mise${count > 1 ? "s" : ""} à jour, même lien.${mail}` });
+    } catch (e) { setMsg({ ok: false, text: errorText(e) }); }
+    setBusyId(""); load().catch(() => {});
+  }
+  async function fileOp(d: Delivery, index: number, body: Record<string, unknown>, ok: string) {
+    try { await api(`livraisons/${d.id}`, "PATCH", { action: "file", index, ...body }); setMsg({ ok: true, text: ok }); }
+    catch (e) { setMsg({ ok: false, text: errorText(e) }); }
+    load().catch(() => {});
+  }
+
   async function pick(accountId: string, f: File[]) {
+    if (replacing) {
+      const d = list.find((x) => x.id === replacing.id)!;
+      if (d.accountId !== accountId) { setMsg({ ok: false, text: "Choisis une vidéo du même compte Frame.io." }); return; }
+      if (f[0]) setPending((p) => ({ ...p, [d.id]: { ...(p[d.id] ?? {}), [replacing.index]: f[0] } }));
+      setReplacing(null);
+      return;
+    }
     // Photos ou plusieurs fichiers d'un coup : par défaut, des fichiers différents (pas des versions)
     if (picking === "new") setDraft((d) => d && { ...d, accountId, files: [...d.files, ...f], kind: d.files.length + f.length > 1 && (f.length > 1 || /\.(jpe?g|png|heic|webp|tiff?)$/i.test(f[0]?.name ?? "")) ? "videos" : d.kind });
     else {
@@ -274,6 +304,32 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
                     ))}
                   </div>
                 )}
+                {d.kind !== "folder" && files.length > 0 && (
+                  <div className="liv-vblock">
+                    <b>Détail des vidéos</b>
+                    <p className="muted small">Mets à jour une vidéo depuis Frame.io : le lien ne change pas. Valide quand tout est prêt, le client est prévenu.</p>
+                    {files.map((f, i) => {
+                      const nf = pending[d.id]?.[i];
+                      return (
+                        <div key={`${i}-${f.fileId}`} className="row liv-item static">
+                          <Film size={15} />
+                          <span className="muted small">{d.kind === "videos" ? `#${i + 1}` : `V${i + 1}`}</span>
+                          <input defaultValue={f.name} style={{ flex: 1 }} onBlur={(e) => { if (e.target.value !== f.name) fileOp(d, i, { op: "rename", name: e.target.value }, "Nom enregistré."); }} />
+                          {nf && <span className="ok-pill small">→ {nf.name}</span>}
+                          {nf
+                            ? <button className="ghost" onClick={() => setPending((p) => { const m = { ...(p[d.id] ?? {}) }; delete m[i]; return { ...p, [d.id]: m }; })}>Annuler</button>
+                            : <button onClick={() => setReplacing({ id: d.id, index: i })}><RefreshCw size={14} /> Mettre à jour</button>}
+                          {files.length > 1 && <button className="ghost neg" title="Retirer" onClick={() => { if (confirm(`Retirer « ${f.name} » de la livraison ? Ses retours seront supprimés.`)) fileOp(d, i, { op: "remove" }, "Vidéo retirée, même lien."); }}><Trash2 size={14} /></button>}
+                        </div>
+                      );
+                    })}
+                    {Object.keys(pending[d.id] ?? {}).length > 0 && (
+                      <div className="row">
+                        <button className="primary" disabled={busyId === d.id} onClick={() => applyUpdates(d)}><Check size={15} /> {busyId === d.id ? "Mise à jour…" : `Valider les mises à jour (${Object.keys(pending[d.id]).length})${d.client ? " et prévenir le client" : ""}`}</button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {files.map((f, i) => {
                   const cs = d.comments.filter((c) => c.version === i + 1);
                   return (
@@ -300,6 +356,7 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
       {!agency && info?.connected && <DropLinks projects={info.projects} />}
       {!agency && <ReviewSetting />}
 
+      {replacing && info && <FramePicker title="Nouvelle version de cette vidéo" projects={info.projects} onPick={pick} onClose={() => setReplacing(null)} />}
       {picking && info && <FramePicker projects={info.projects} onPick={pick} onClose={() => setPicking(null)}
         onPickFolder={picking === "new" ? (accountId, f) => { setDraft((d) => d && { ...d, accountId, files: [], folderId: f.id, folderName: f.name, kind: "folder", mode: "page", title: d.title || f.name }); setPicking(null); } : undefined} />}
     </div>

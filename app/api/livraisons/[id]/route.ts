@@ -18,6 +18,33 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     try { return NextResponse.json({ added: await pullFrameComments(params.id) }); }
     catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
   }
+  // Une vidéo précise de la livraison : remplacer le fichier, la renommer ou la retirer (même lien)
+  if (b.action === "file") {
+    const d = await db.delivery.findUniqueOrThrow({ where: { id: params.id } });
+    const files: { fileId: string; name: string }[] = JSON.parse(d.files || "[]");
+    const i = Number(b.index);
+    if (!Number.isInteger(i) || i < 0 || i >= files.length) return NextResponse.json({ error: "Vidéo introuvable." }, { status: 400 });
+    const n = i + 1;
+    let approved: number[] = JSON.parse(d.approved || "[]");
+    const upd: Record<string, unknown> = {};
+    if (b.op === "rename") files[i] = { ...files[i], name: String(b.name ?? "").slice(0, 200) };
+    else if (b.op === "replace") {
+      if (!b.fileId) return NextResponse.json({ error: "Fichier manquant." }, { status: 400 });
+      files[i] = { fileId: String(b.fileId), name: String(b.name ?? files[i].name).slice(0, 200) };
+      // Nouveau fichier : sa validation est à refaire
+      approved = approved.filter((x) => x !== n);
+      if (d.approvedV === n) { upd.approvedV = 0; upd.approvedAt = null; }
+    } else if (b.op === "remove") {
+      if (files.length < 2) return NextResponse.json({ error: "Il faut garder au moins une vidéo." }, { status: 400 });
+      files.splice(i, 1);
+      // Les numéros des vidéos suivantes reculent d'un cran (retours, validations)
+      await db.deliveryComment.deleteMany({ where: { deliveryId: d.id, version: n } });
+      await db.deliveryComment.updateMany({ where: { deliveryId: d.id, version: { gt: n } }, data: { version: { decrement: 1 } } });
+      approved = approved.filter((x) => x !== n).map((x) => (x > n ? x - 1 : x));
+      if (d.approvedV === n) { upd.approvedV = 0; upd.approvedAt = null; } else if (d.approvedV > n) upd.approvedV = d.approvedV - 1;
+    } else return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
+    return NextResponse.json(await db.delivery.update({ where: { id: d.id }, data: { ...upd, files: JSON.stringify(files), approved: JSON.stringify(approved) } }));
+  }
   const data: Record<string, unknown> = {};
   if (typeof b.title === "string") data.title = b.title.slice(0, 200);
   if (typeof b.client === "string") data.client = b.client.slice(0, 200);
