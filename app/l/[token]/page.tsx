@@ -8,6 +8,7 @@ import ContactBlock from "@/components/ContactBlock";
 import VoiceButton from "@/components/VoiceButton";
 import { fetchJson } from "@/lib/fetchJson";
 import VoicePlayer from "@/components/VoicePlayer";
+import SaveAll from "@/components/SaveAll";
 import { type Msg } from "@/components/DeliveryThread";
 
 type Version = { qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean };
@@ -251,7 +252,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
           {cur?.original && <SaveButton href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
           {cur?.locked && !cur.old && <span className="liv-locked" title="Le téléchargement s'ouvre une fois validé"><Download size={15} /> Téléchargement après validation</span>}
           </>}
-          {files.length > 1 && <button onClick={downloadAll}><Download size={16} /> Tout télécharger ({files.length})</button>}
+          {files.length > 1 && <SaveAll count={files.length} src={(i) => `${dl(files[i].v)}&url=1`} direct={(i) => dl(files[i].v)} fallback={downloadAll} label={`Tout télécharger (${files.length})`} noun={noun} />}
         </div>
       </header>
 
@@ -676,7 +677,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
               Laisser un avis Google <ArrowUpRight size={15} />
             </a>
           )}
-          {d.download && files.length > 0 && <button onClick={downloadFolder}><Download size={16} /> Télécharger ce dossier ({files.length})</button>}
+          {d.download && files.length > 0 && <SaveAll count={files.length} src={(i) => `${dl(files[i])}&url=1`} direct={(i) => dl(files[i])} fallback={downloadFolder} label={`Télécharger ce dossier (${files.length})`} noun={files.every((x) => x.mediaType.startsWith("image")) ? "photos" : files.some((x) => x.mediaType.startsWith("image")) ? "fichiers" : "vidéos"} />}
         </div>
       </header>
 

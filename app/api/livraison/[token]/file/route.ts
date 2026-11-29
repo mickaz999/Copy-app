@@ -19,6 +19,8 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     if (q.get("download") === "1") {
       if (!d.download || !m.original) return NextResponse.json({ error: "Téléchargement non autorisé." }, { status: 403 });
       await notifyDownload(d, "des fichiers du dossier");
+      // &url=1 : renvoie l'adresse (pour enregistrer dans Photos sur iPhone)
+      if (q.get("url")) return NextResponse.json({ url: m.original, name: m.name, type: m.mediaType });
       return NextResponse.redirect(m.original);
     }
     const qualities = [
