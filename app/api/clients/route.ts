@@ -51,8 +51,12 @@ export async function POST(req: Request) {
   }
   if (b.id && b.delete) { await db.client.update({ where: { id: String(b.id) }, data: { hidden: true } }); return NextResponse.json({ ok: true }); }
   if (b.id) {
-    const emails = Array.from(new Set((Array.isArray(b.emails) ? b.emails : []).map((e: unknown) => String(e).trim().toLowerCase()).filter((e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))));
-    return NextResponse.json(await db.client.update({ where: { id: String(b.id) }, data: { emails: JSON.stringify(emails), note: String(b.note ?? "").slice(0, 2000), ...(b.billing ? { billing: JSON.stringify(cleanBilling(b.billing)) } : {}) } }));
+    // Seuls les champs envoyés sont modifiés : changer la note ou la facturation ne réécrit plus la liste des mails
+    const data: { emails?: string; note?: string; billing?: string } = {};
+    if (Array.isArray(b.emails)) data.emails = JSON.stringify(Array.from(new Set(b.emails.map((e: unknown) => String(e).trim().toLowerCase()).filter((e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))));
+    if (typeof b.note === "string") data.note = b.note.slice(0, 2000);
+    if (b.billing) data.billing = JSON.stringify(cleanBilling(b.billing));
+    return NextResponse.json(await db.client.update({ where: { id: String(b.id) }, data }));
   }
   const c = await clientFor(String(b.name ?? "").slice(0, 200));
   if (c?.hidden) return NextResponse.json(await db.client.update({ where: { id: c.id }, data: { hidden: false } }));

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink, Plus, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -21,8 +21,17 @@ export default function Clients() {
   const [mail, setMail] = useState("");
   const load = () => api<C[]>("clients").then(setList).catch(() => {});
   useEffect(() => { load(); }, []);
+  const listRef = useRef<C[]>([]);
+  listRef.current = list;
 
-  const save = async (c: C, patch: Partial<C>) => { const n = { ...c, ...patch }; setList((l) => l.map((x) => (x.id === c.id ? n : x))); await api("clients", "POST", { id: c.id, emails: n.emails, note: n.note, billing: n.billing }); };
+  // N'envoie que le champ modifié, sur la fiche à jour (et non la copie du rendu) : deux modifs rapprochées ne s'écrasent plus
+  const save = async (c: C, patch: Partial<Pick<C, "emails" | "note" | "billing">> | ((cur: C) => Partial<Pick<C, "emails" | "note" | "billing">>)) => {
+    const cur = listRef.current.find((x) => x.id === c.id) ?? c;
+    const sent = typeof patch === "function" ? patch(cur) : patch;
+    listRef.current = listRef.current.map((x) => (x.id === c.id ? { ...x, ...sent } : x));
+    setList(listRef.current);
+    await api("clients", "POST", { id: c.id, ...sent });
+  };
 
   return (
     <div className="content narrow">
@@ -64,16 +73,16 @@ export default function Clients() {
                 <button onClick={() => window.open(c.space, "_blank")}><ExternalLink size={15} /> Voir</button>
               </div>
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                {c.emails.map((e) => <span key={e} className="ok-pill">{e} <X size={13} style={{ cursor: "pointer" }} onClick={() => save(c, { emails: c.emails.filter((x) => x !== e) })} /></span>)}
+                {c.emails.map((e) => <span key={e} className="ok-pill">{e} <X size={13} style={{ cursor: "pointer" }} onClick={() => save(c, (cur) => ({ emails: cur.emails.filter((x) => x !== e) }))} /></span>)}
               </div>
-              <form className="row" onSubmit={(e) => { e.preventDefault(); const m = mail.trim().toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { save(c, { emails: Array.from(new Set([...c.emails, m])) }); setMail(""); } }}>
+              <form className="row" onSubmit={(e) => { e.preventDefault(); const m = mail.trim().toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { save(c, (cur) => ({ emails: Array.from(new Set([...cur.emails, m])) })); setMail(""); } }}>
                 <input type="email" placeholder="ajouter un mail" value={mail} onChange={(e) => setMail(e.target.value)} />
                 <button className="ghost"><Plus size={15} /></button>
               </form>
               <div className="muted small"><b>Coordonnées de facturation</b> (reprises dans les devis et factures)</div>
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {([["address", "Adresse", 3], ["zip", "Code postal", 1], ["city", "Ville", 2], ["siren", "SIREN (vide si particulier)", 2], ["vat", "N° TVA", 2], ["email", "Mail de facturation", 2], ["phone", "Téléphone", 2]] as const).map(([k, label, flex]) => (
-                  <input key={k} style={{ flex }} placeholder={label} defaultValue={c.billing?.[k] ?? ""} onBlur={(e) => e.target.value !== (c.billing?.[k] ?? "") && save(c, { billing: { ...c.billing, [k]: e.target.value } })} />
+                  <input key={k} style={{ flex }} placeholder={label} defaultValue={c.billing?.[k] ?? ""} onBlur={(e) => e.target.value !== (c.billing?.[k] ?? "") && save(c, (cur) => ({ billing: { ...cur.billing, [k]: e.target.value } }))} />
                 ))}
               </div>
               <textarea placeholder="Note (contact, habitudes, tarifs…)" defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && save(c, { note: e.target.value })} />
