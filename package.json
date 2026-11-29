@@ -21,6 +21,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@netlify/functions": "^2.8.2",
     "@types/node": "^22.20.5",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
