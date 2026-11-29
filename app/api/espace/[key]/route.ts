@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: { key: string } })
   // Mail obligatoire pour chaque visiteur, demandé une seule fois par appareil (toi connecté : pas de demande)
   const admin = await verifyToken(req.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${SESSION}=([^;]+)`))?.[1]);
   if (!email && !admin) return NextResponse.json({ needEmail: true, name: c.name }, { status: 401 });
-  if (email && !admin) await addClientEmail(c.name, email).catch(() => {});
+  // Mail retenu par l'appareil : il sert seulement à ne pas redemander ; il ne rejoint la fiche que s'il est tapé ici (POST)
   const { deliveries, drops } = await clientItems(c.nameKey);
   const items = await pool(deliveries, 6, async (d) => {
     const files: { fileId: string }[] = JSON.parse(d.files || "[]");
