@@ -2381,3 +2381,90 @@ textarea { border-radius: 16px; }
 .rdv-card, .liv-hero, .liv-side, .liv-player, .liv-comment { border-radius: var(--r-card) !important; }
 .rdv:not(.liv-dark-solo) .rdv-card { border-color: transparent !important; box-shadow: var(--lift) !important; }
 @media (prefers-reduced-motion: reduce) { .home-stat, .home-tile { transition: none !important; } }
+
+/* =====================================================================
+   Refonte V29, passe 3 : pages clients en sombre (livraison, dépôt de rushs, espace client)
+   Même langage que l'app (cartes 22 px, pilules, badges, ombres, entrée en douceur), version nuit.
+   Uniquement du style : aucune classe ni logique modifiée.
+   ===================================================================== */
+.liv.dark, .liv-dark-solo {
+  --card-d: rgba(24, 22, 20, .72); --card-d-solid: #181614;
+  --edge: rgba(255, 255, 255, .07); --edge-hi: rgba(255, 255, 255, .12);
+  --lift-d: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 20px 50px rgba(0, 0, 0, .45);
+  --glow: 0 10px 30px rgba(255, 107, 0, .35);
+}
+/* Halo orange discret derrière les pages, comme l'option sombre de la maquette */
+.liv-dark-solo { background: radial-gradient(900px 520px at 50% -160px, rgba(255, 107, 0, .16), transparent 70%), #0c0b0a; }
+body:has(.liv-dark-solo) { background: #0c0b0a; }
+
+/* Cartes */
+.liv-dark-solo .rdv-card, .liv.dark .liv-hero, .liv.dark .liv-side, .liv.dark .liv-player, .drop .drop-card {
+  border-radius: var(--r-card) !important; border: 1px solid var(--edge) !important; box-shadow: var(--lift-d) !important;
+}
+.liv-dark-solo .rdv-card { background: linear-gradient(180deg, rgba(255, 255, 255, .03), transparent 140px), var(--card-d-solid) !important; padding: 28px; gap: 18px; }
+.liv.dark .liv-side, .liv.dark .liv-player { background: var(--card-d) !important; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.liv.dark .liv-hero { padding: 28px; background: linear-gradient(135deg, rgba(255, 140, 60, .18), rgba(255, 107, 0, .02) 60%), rgba(20, 18, 16, .55) !important; }
+/* Dépôt : chaque bloc redevient une vraie carte */
+.drop .drop-card { background: var(--card-d) !important; -webkit-backdrop-filter: blur(24px) !important; backdrop-filter: blur(24px) !important; padding: 22px !important; }
+.drop .drop-name { padding: 10px 2px !important; }
+.drop .drop-zone { border: 1.5px dashed rgba(255, 255, 255, .14); border-radius: 18px; background: radial-gradient(400px 160px at 50% 0, rgba(255, 107, 0, .08), transparent), rgba(255, 255, 255, .02); transition: border-color .2s, background .2s, transform .2s cubic-bezier(.2, 0, 0, 1); }
+.drop .drop-zone svg { width: 52px; height: 52px; padding: 12px; border-radius: 16px; background: rgba(255, 107, 0, .12); color: var(--accent); }
+.drop .drop-zone:hover, .drop .drop-zone.over { border-color: var(--accent); background: radial-gradient(400px 160px at 50% 0, rgba(255, 107, 0, .16), transparent), rgba(255, 107, 0, .04); transform: translateY(-2px); }
+.drop .drop-zone:hover svg, .drop .drop-zone.over svg { color: #fff; background: var(--accent); transform: none; }
+.drop-pick { border-radius: 999px; padding: 8px 18px; background: rgba(255, 255, 255, .06); border-color: var(--edge-hi); transition: border-color .15s, color .15s, background .15s; }
+.drop-row { border-radius: 14px; padding: 10px 14px; background: rgba(255, 255, 255, .035); border: 1px solid var(--edge); }
+.drop-bar { height: 6px; }
+.drop-done, .drop-keep { border-radius: 16px; }
+.drop-send { border-radius: 999px !important; }
+
+/* Titres façon app : grands, nets, mot d'accent en Playfair */
+.liv.dark .liv-hero h1, .liv-dark-solo .rdv-card h1 { font-weight: 600; letter-spacing: -0.04em; }
+.liv-dark-solo .rdv-card h1 { font-size: 32px; }
+.liv.dark .eyebrow { font-size: 15px; }
+.liv-dark-solo .rdv-group-label, .liv.dark .rdv-group-label { font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+
+/* Badges en pilule */
+.liv.dark .liv-chips span { border-radius: 999px; padding: 4px 12px; }
+
+/* Contrôles en pilule, bouton principal lumineux */
+.liv.dark button:not(.ghost), .liv-dark-solo button:not(.ghost) { border-radius: var(--r-ctrl); }
+.liv.dark input:not([type=checkbox]):not([type=radio]):not([type=range]), .liv-dark-solo input:not([type=checkbox]):not([type=radio]) { border-radius: 14px; }
+.liv-dark-solo input:not([type=checkbox]):not([type=radio]), .liv-dark-solo textarea { background: rgba(255, 255, 255, .06); border-color: var(--edge-hi); color: var(--text); padding: 12px 16px; }
+.liv-dark-solo input::placeholder { color: #7d746b; }
+.liv.dark input:focus, .liv.dark textarea:focus, .liv-dark-solo input:focus { outline: none; border-color: var(--accent) !important; box-shadow: 0 0 0 4px rgba(255, 107, 0, .15) !important; }
+.liv.dark button.primary, .liv-dark-solo button.primary { box-shadow: var(--glow); }
+.liv.dark button.primary:not(:disabled):hover, .liv-dark-solo button.primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 14px 36px rgba(255, 107, 0, .45); }
+.liv-dark-solo .rdv-card > button.primary { padding: 13px 0; justify-content: center; font-weight: 600; }
+/* Filtres de version : pilule claire pour l'élément actif (pendant sombre de la pilule noire de l'app) */
+.liv.dark .seg { border-radius: 999px; padding: 4px; background: rgba(255, 255, 255, .06); }
+.liv.dark .seg button { border-radius: 999px !important; }
+.liv.dark .seg button.on { background: #f4efe9 !important; color: #161412 !important; }
+
+/* Espace client : lignes en cartes qui remontent au survol */
+.esp-sec h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 8px 0 2px; }
+.liv-dark-solo .esp-item { border: 1px solid var(--edge); border-radius: 18px; padding: 12px 14px 12px 12px; background: rgba(255, 255, 255, .03); transition: transform .2s cubic-bezier(.2, 0, 0, 1), border-color .2s, background .2s, box-shadow .2s; }
+.liv-dark-solo .esp-item:hover { transform: translateY(-2px); border-color: rgba(255, 107, 0, .5); background: rgba(255, 107, 0, .06); box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
+.liv-dark-solo .esp-item:hover > svg:last-child { color: var(--accent); transform: translateX(2px); }
+.liv-dark-solo .esp-item > svg:last-child { transition: transform .2s, color .2s; }
+.liv-dark-solo .esp-thumb { width: 80px; height: 52px; border-radius: 12px; background: rgba(255, 107, 0, .10); color: var(--accent); }
+.liv-dark-solo .esp-ok { color: #5fd38f; }
+
+/* Entrée en douceur, carte par carte */
+.liv.dark > *, .liv-dark-solo > *, .liv-dark-solo .rdv-card > * { animation: v29-in .4s cubic-bezier(.2, 0, 0, 1) both; }
+.liv.dark > :nth-child(2), .liv-dark-solo .rdv-card > :nth-child(2) { animation-delay: .04s; }
+.liv.dark > :nth-child(3), .liv-dark-solo .rdv-card > :nth-child(3) { animation-delay: .08s; }
+.liv.dark > :nth-child(4), .liv-dark-solo .rdv-card > :nth-child(4) { animation-delay: .12s; }
+.liv.dark > :nth-child(n+5), .liv-dark-solo .rdv-card > :nth-child(n+5) { animation-delay: .16s; }
+.liv.dark > .liv-bg { animation: none; }
+@media (max-width: 480px) { .liv-dark-solo .rdv-card { padding: 22px; } .drop .drop-card { padding: 18px !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .liv.dark > *, .liv-dark-solo > *, .liv-dark-solo .rdv-card > * { animation: none !important; }
+  .liv-dark-solo .esp-item, .drop .drop-zone { transition: none !important; }
+}
+.drop .drop-name { background: transparent !important; }
+.liv-dark-solo .esp > div:nth-child(2) > .muted.small:first-child { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--accent); }
+/* Téléphone : la barre « Valider » est fixée en bas depuis la carte du haut ; un flou ou une animation sur la carte la décrocherait */
+@media (max-width: 900px) {
+  .liv.dark:not(.drop) .liv-hero { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; padding: 22px; }
+  .liv.dark .liv-player { background: none !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
