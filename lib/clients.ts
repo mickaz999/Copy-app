@@ -27,10 +27,8 @@ export async function rememberBuyer(buyer: unknown) {
     const next = cleanBilling(b);
     const old = billingOf(c);
     const merged = Object.fromEntries(BILLING_KEYS.map((k) => [k, next[k] || old[k]]));
-    const mail = next.email.toLowerCase();
-    const emails = emailsOf(c);
-    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail);
-    await db.client.update({ where: { id: c.id }, data: { billing: JSON.stringify(merged), ...(valid && !emails.includes(mail) ? { emails: JSON.stringify([...emails, mail]) } : {}) } });
+    await db.client.update({ where: { id: c.id }, data: { billing: JSON.stringify(merged) } });
+    if (next.email) await addClientEmail(c.name, next.email);
   } catch {}
 }
 
@@ -44,11 +42,19 @@ export async function clientFor(name: string) {
   catch { return db.client.findUnique({ where: { nameKey: k } }); }
 }
 
+// Ajout sûr d'un mail : l'écriture ne passe que si la liste n'a pas bougé entre-temps (sinon on relit et on recommence),
+// pour que deux mails ajoutés en même temps (deux personnes sur le lien, devis + lien…) ne s'écrasent pas
 export async function addClientEmail(name: string, email: string) {
-  const c = await clientFor(name);
-  if (!c) return;
-  const list = emailsOf(c);
-  if (!list.includes(email)) await db.client.update({ where: { id: c.id }, data: { emails: JSON.stringify([...list, email]) } });
+  const mail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return;
+  for (let i = 0; i < 5; i++) {
+    const c = i === 0 ? await clientFor(name) : await db.client.findUnique({ where: { nameKey: nameKey(name) } });
+    if (!c) return;
+    const list = emailsOf(c);
+    if (list.includes(mail)) return;
+    const r = await db.client.updateMany({ where: { id: c.id, emails: c.emails }, data: { emails: JSON.stringify([...list, mail]) } });
+    if (r.count) return;
+  }
 }
 
 // ——— Espace client et mails au client ———
