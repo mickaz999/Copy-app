@@ -200,7 +200,8 @@ export async function remindExpiringDeliveries(_appUrl?: string) {
     const stage = left <= 864e5 ? 1 : left <= 7 * 864e5 ? 7 : 0;
     if (!stage) continue;
     const c = clients.find((x) => x.nameKey === nameKey(d.client));
-    const to = Array.from(new Set([...d.viewers.map((v) => v.email), ...(c ? emailsOf(c) : [])]));
+    // Avec un client : ses mails seulement (un visiteur d'un autre client ne reçoit pas ce rappel)
+    const to = d.client.trim() ? (c ? emailsOf(c) : []) : Array.from(new Set(d.viewers.map((v) => v.email)));
     if (!to.length) continue;
     const end = expiryOf(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
     const link = c ? spaceUrl(c) : deliveryUrl(d);

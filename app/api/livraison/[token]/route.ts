@@ -27,16 +27,19 @@ export async function GET(req: Request, { params }: { params: { token: string } 
   // Fiche client, session admin, espace et réglages : lus en parallèle
   // Moi (connecté à l'app) : je vois le lien sans mail, sans être compté comme visiteur
   const [c, admin, space, settings] = await Promise.all([
-    !email && d.client ? db.client.findUnique({ where: { nameKey: nameKey(d.client) } }) : null,
+    d.client ? db.client.findUnique({ where: { nameKey: nameKey(d.client) } }) : null,
     verifyToken(req.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${SESSION}=([^;]+)`))?.[1]),
     spaceFor(d.client),
     getSettings(),
   ]);
-  if (c && emailsOf(c)[0]) { email = emailsOf(c)[0]; fromClient = true; }
+  if (!email && c && emailsOf(c)[0]) { email = emailsOf(c)[0]; fromClient = true; }
+  // Mail retenu par l'appareil mais inconnu de ce client (venu du lien d'un autre client) : il ouvre le lien,
+  // mais n'est pas compté comme visiteur de cette livraison (ni dans « vu par », ni dans les rappels)
+  const countable = !d.client || (!!c && emailsOf(c).includes(email));
   if (!email && !admin) return NextResponse.json({ needEmail: true, title: d.title, client: d.client, expiresAt: expiryOf(d) }, { status: 401 });
   const files: F[] = JSON.parse(d.files);
   const [, versions] = await Promise.all([
-    email && !admin ? db.deliveryViewer.findUnique({ where: { deliveryId_email: { deliveryId: d.id, email } } }).then((v) => v ? null : addViewer(d, email)).catch(() => {}) : null,
+    email && !admin && countable ? db.deliveryViewer.findUnique({ where: { deliveryId_email: { deliveryId: d.id, email } } }).then((v) => v ? null : addViewer(d, email)).catch(() => {}) : null,
     pool(files, 6, async (f, i) => {
     try {
       const m = await fileMedia(d.accountId, f.fileId);

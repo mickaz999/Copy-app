@@ -7,6 +7,7 @@ import Logo from "@/components/Logo";
 import LivLoader from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
 import VoiceButton from "@/components/VoiceButton";
+import { readAuthor, saveAuthor } from "@/lib/author";
 
 type Info = { space?: string; notes?: { text: string; audio: boolean; author: string }[]; expiresAt?: string; title: string; client: string; message: string; files: { name: string; size: number; author: string; createdAt: string }[] };
 type Job = { dir: string; key: string; file: File; sent: number; status: "wait" | "up" | "ok" | "err"; error?: string };
@@ -46,8 +47,8 @@ export default function Drop({ params }: { params: { token: string } }) {
     setIos({ inApp });
   }, []);
 
-  const load = () => fetchJson(url).then(({ ok, j }) => { if (!ok) throw new Error(j.error); setInfo(j); }).catch((e) => setError(e.message));
-  useEffect(() => { load(); try { setAuthor(localStorage.getItem("drop-author") ?? ""); } catch {} }, []);
+  const load = () => fetchJson(url).then(({ ok, j }) => { if (!ok) throw new Error(j.error); setInfo(j); setAuthor((a) => a || readAuthor("drop", j.client || tokenOf(params.token))); }).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
   // Prévenir avant de fermer la page pendant un envoi
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (running) { e.preventDefault(); e.returnValue = ""; } };
@@ -133,7 +134,7 @@ export default function Drop({ params }: { params: { token: string } }) {
   async function start() {
     if (!author.trim()) return setError("Indique ton prénom avant d'envoyer.");
     setError(""); setRunning(true);
-    try { localStorage.setItem("drop-author", author); } catch {}
+    saveAuthor("drop", info?.client || tokenOf(params.token), author);
     // Empêche l'écran de se mettre en veille pendant l'envoi (si le navigateur le permet)
     let lock: { release: () => Promise<void> } | null = null;
     const getLock = async () => { try { lock = await (navigator as any).wakeLock?.request("screen"); } catch {} };
