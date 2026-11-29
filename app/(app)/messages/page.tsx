@@ -1,4 +1,5 @@
 "use client";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ChevronLeft, ExternalLink, MessageCircle } from "lucide-react";
 import { api } from "@/lib/api";
@@ -23,7 +24,7 @@ export default function Messages() {
   const [err, setErr] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const load = () => api<Conv[]>("messages").then(setList).catch(() => setList([]));
-  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
+  useVisibleInterval(load, 60_000);
   const c = list?.find((x) => x.id === sel);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [sel, c?.feed.length]);
 

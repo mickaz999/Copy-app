@@ -1,4 +1,5 @@
 "use client";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 import Link from "next/link";
 import { Inbox, House, ListChecks, Workflow, Calculator, CalendarClock, Clapperboard, Bell, CalendarDays, ChevronDown, ChevronRight, FileText, LogOut, Menu, Plus, Trash2, Wallet, X, Users, MessagesSquare, Target, Receipt } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,22 +20,20 @@ export default function Sidebar() {
   useEffect(() => setMenuOpen(false), [path]);
   // Nombre de notifications non lues (rafraîchi toutes les 60 s et à chaque lecture)
   const [unread, setUnread] = useState(0);
+  const getUnread = () => api<{ unread: number }>("inbox").then((r) => setUnread(r.unread)).catch(() => {});
+  useVisibleInterval(getUnread, 180_000);
   useEffect(() => {
-    const get = () => api<{ unread: number }>("inbox").then((r) => setUnread(r.unread)).catch(() => {});
-    get();
-    const t = setInterval(get, 60_000);
-    window.addEventListener("inbox-changed", get);
-    return () => { clearInterval(t); window.removeEventListener("inbox-changed", get); };
+    window.addEventListener("inbox-changed", getUnread);
+    return () => window.removeEventListener("inbox-changed", getUnread);
   }, []);
 
   // Conversations clients en attente de ma réponse
   const [toAnswer, setToAnswer] = useState(0);
-  useEffect(() => {
-    const get = () => api<{ toAnswer: boolean }[]>("messages").then((l) => setToAnswer(l.filter((c) => c.toAnswer).length)).catch(() => {});
-    get();
-    const t = setInterval(get, 120_000);
-    return () => clearInterval(t);
-  }, [path]);
+  useVisibleInterval(
+    () => api<{ toAnswer: boolean }[]>("messages").then((l) => setToAnswer(l.filter((c) => c.toAnswer).length)).catch(() => {}),
+    300_000,
+    [path],
+  );
 
   const load = () => api<Page[]>("pages").then(setPages);
   useEffect(() => {
