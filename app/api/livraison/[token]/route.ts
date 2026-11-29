@@ -59,7 +59,8 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     title: d.title, client: d.client, kind: d.kind, approved: JSON.parse(d.approved || "[]"), networks: JSON.parse(d.networks || "[]"), message: d.message, createdAt: d.createdAt, download: d.download, dlMode: d.dlMode, validation: d.validation, approvedV: d.approvedV, approvedAt: d.approvedAt, versions,
     comments: d.comments.map((c) => ({ audio: c.audio ? `/api/livraison/${params.token}/audio?id=${c.id}` : "", fileId: c.fileId, fileName: c.fileName, id: c.id, version: c.version, author: c.author, text: c.text, time: c.time, resolved: c.resolved, createdAt: c.createdAt })),
   });
-  if (fromClient && !admin) res.cookies.set("liv_viewer", email, { path: "/", maxAge: 5 * 365 * 864e2, sameSite: "lax", secure: true, httpOnly: true });
+  // Plus de cookie posé avec le mail de la fiche : sinon l'appareil « devenait » ce client
+  // et ce mail s'ajoutait à la fiche de tous les autres clients ouverts sur le même téléphone
   return res;
 }
 
@@ -68,8 +69,10 @@ const cleanEmail = (v: unknown) => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : "";
 };
 
-async function addViewer(d: { id: string; title: string; client: string }, email: string) {
-  if (d.client) await addClientEmail(d.client, email).catch(() => {});
+// typed = mail tapé dans le formulaire de ce lien : seul cas où il rejoint la fiche du client
+// (un mail retenu par l'appareil, venu d'un autre lien, ne doit jamais s'y ajouter)
+async function addViewer(d: { id: string; title: string; client: string }, email: string, typed = false) {
+  if (d.client && typed) await addClientEmail(d.client, email).catch(() => {});
   try { await db.deliveryViewer.create({ data: { deliveryId: d.id, email } }); } catch { return; } // déjà enregistré
   await notify(`Lien ouvert · ${d.title}`, `${email} a ouvert la livraison.`);
 }
@@ -88,7 +91,7 @@ export async function POST(req: Request, { params }: { params: { token: string }
   if (b.action === "viewer") {
     const email = cleanEmail(b.email);
     if (!email) return NextResponse.json({ error: "Adresse mail invalide." }, { status: 400 });
-    await addViewer(d, email);
+    await addViewer(d, email, true);
     const res = NextResponse.json({ ok: true, email });
     res.cookies.set("liv_viewer", email, { path: "/", maxAge: 5 * 365 * 864e2, sameSite: "lax", secure: true, httpOnly: true });
     return res;
