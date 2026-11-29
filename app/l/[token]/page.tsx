@@ -9,6 +9,7 @@ import VoiceButton from "@/components/VoiceButton";
 import { fetchJson } from "@/lib/fetchJson";
 import VoicePlayer from "@/components/VoicePlayer";
 import SaveAll from "@/components/SaveAll";
+import { readAuthor, saveAuthor } from "@/lib/author";
 import { type Msg } from "@/components/DeliveryThread";
 
 type Version = { qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean };
@@ -92,6 +93,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
       j.versions = list;
     }
     setD(j);
+    setAuthor((a) => a || readAuthor("liv", j.client || tokenOf(params.token)));
     // Versions : la dernière d'abord ; vidéos / photos différentes : la première
     setV((cur) => cur || (j.kind === "videos" ? j.versions[0]?.v ?? 1 : j.versions.length));
   }).catch((e) => setError(e.message));
@@ -108,7 +110,6 @@ export default function Livraison({ params }: { params: { token: string } }) {
   }, [lb]);
   useEffect(() => {
     load();
-    try { setAuthor(localStorage.getItem("liv-author") ?? ""); } catch {}
   }, []);
 
   async function post(body: object) {
@@ -116,7 +117,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setBusy(false);
     if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? "Erreur"); return false; }
-    try { localStorage.setItem("liv-author", author); } catch {}
+    saveAuthor("liv", d?.client || tokenOf(params.token), author);
     await load();
     return true;
   }
@@ -608,7 +609,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
   const [atTime, setAtTime] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { try { setAuthor(localStorage.getItem("liv-author") ?? ""); } catch {} }, []);
+  useEffect(() => { setAuthor(readAuthor("liv", d.client || token)); }, []);
   useEffect(() => {
     setData(null); setError("");
     fetchJson(`${base}/folder?id=${loc.id}&sig=${loc.sig}${loc.stack ? "&stack=1" : ""}`).then(({ ok, j }) => { if (!ok) throw new Error(j.error); setData(j); }).catch((e) => setError(e.message));
@@ -645,7 +646,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
       : { action: "reply", author, text, audio: voice || undefined };
     const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setBusy(false);
-    if (r.ok) { setText(""); setVoice(""); try { localStorage.setItem("liv-author", author); } catch {} reload(); }
+    if (r.ok) { setText(""); setVoice(""); saveAuthor("liv", d.client || token, author); reload(); }
   }
   const cs = d.comments.filter((c) => c.fileId === file?.id).sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9));
   const feed = [

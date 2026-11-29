@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { spacesFor } from "@/lib/clients";
+import { emailsOf, nameKey, spacesFor } from "@/lib/clients";
 import { db } from "@/lib/db";
 import { nets } from "@/lib/frameio";
 
@@ -14,12 +14,17 @@ export async function GET(req: Request) {
   const list = await db.delivery.findMany({ orderBy: { createdAt: "desc" }, include: { comments: { orderBy: { createdAt: "asc" } }, viewers: { orderBy: { createdAt: "asc" } }, messages: { orderBy: { createdAt: "asc" } } } });
   // Tâches « Modifs » liées, avec leur avancement
   // Tâches liées et espaces clients chargés en parallèle (plus de requête par client)
-  const [tasks, spaces] = await Promise.all([
+  const [tasks, spaces, clients] = await Promise.all([
     db.task.findMany({ where: { deliveryId: { in: list.map((d) => d.id) } }, select: { id: true, title: true, status: true, subtasks: true, deliveryId: true } }),
     spacesFor(list.map((d) => d.client)),
+    db.client.findMany({ select: { nameKey: true, emails: true } }),
   ]);
+  // « Vu par » : avec un client, seulement ses mails (les anciens visiteurs venus d'un autre client sont écartés)
+  const known = new Map(clients.map((c) => [c.nameKey, emailsOf(c)]));
+  const viewersOf = (d: (typeof list)[number]) => d.client.trim() ? d.viewers.filter((v) => known.get(nameKey(d.client))?.includes(v.email)) : d.viewers;
   return NextResponse.json(list.map((d) => ({
     ...d,
+    viewers: viewersOf(d),
     space: spaces.get(d.client.trim()) ?? "",
     linked: tasks.filter((t) => t.deliveryId === d.id).map((t) => {
       const subs: { done: boolean }[] = JSON.parse(t.subtasks || "[]");
