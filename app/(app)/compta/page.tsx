@@ -7,7 +7,8 @@ type Tx = {
   id: string; date: string; label: string; kind: string; amount: number;
   category: string; client: string; payment: string; reference: string; noCotis?: boolean;
 };
-type Settings = { rate: number; ceiling: number; activity: string };
+type SubCfg = Record<string, { off?: boolean; amount?: number }>;
+type Settings = { rate: number; ceiling: number; activity: string; subs?: string };
 
 const PAYMENTS = ["Virement", "Espèces", "PayPal", "Carte", "Chèque", "Autre"];
 const MONTHS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
@@ -22,6 +23,7 @@ export default function Compta() {
   const [newTag, setNewTag] = useState("");
   const [manage, setManage] = useState(false);
   const [allMonths, setAllMonths] = useState(false);
+  const [showSubs, setShowSubs] = useState(false);
 
   const load = () => api<Tx[]>("transactions").then(setTxs);
   useEffect(() => { load(); api<Settings>("settings").then(setSettings); }, []);
@@ -37,7 +39,16 @@ export default function Compta() {
   const ceiling = settings?.ceiling ?? 0;
   const pct = ceiling ? Math.min(100, (ca / ceiling) * 100) : 0;
 
-  const isSub = (t: Tx) => t.kind === "depense" && (t.category ?? "").split(",").some((x) => /abonnement/i.test(x));
+  // Réglages par abonnement (clé = fournisseur ou libellé) : décoché → pas compté, prix modifié → remplace le dernier montant
+  let subCfg: SubCfg = {};
+  try { subCfg = JSON.parse(settings?.subs || "{}"); } catch {}
+  const subKey = (t: { client?: string; label?: string }) => (t.client || t.label || "").trim().toLowerCase();
+  const isTaggedSub = (t: Tx) => t.kind === "depense" && (t.category ?? "").split(",").some((x) => /abonnement/i.test(x));
+  const isSub = (t: Tx) => isTaggedSub(t) && !subCfg[subKey(t)]?.off;
+  async function saveSubs(next: SubCfg) {
+    setSettings((s) => (s ? { ...s, subs: JSON.stringify(next) } : s));
+    await api("settings", "POST", { subs: next });
+  }
   const byMonth = MONTHS.map((m, i) => {
     const key = `${year}-${String(i + 1).padStart(2, "0")}`;
     const list = ofYear.filter((t) => t.date.startsWith(key));
@@ -54,10 +65,13 @@ export default function Compta() {
   const thisMonth = year === new Date().getFullYear() ? new Date().getMonth() : 11;
   // Estimation des abonnements par mois : chaque abonnement (même fournisseur ou libellé) vu ces 2 derniers mois,
   // compté une fois à son dernier montant → ce que je vais payer chaque mois
-  const recent = txs.filter(isSub).filter((t) => Date.now() - Date.parse(t.date) < 62 * 864e5).sort((a, b) => b.date.localeCompare(a.date));
-  const lastBy = new Map<string, Tx>();
-  for (const t of recent) { const k = (t.client || t.label).trim().toLowerCase(); if (!lastBy.has(k)) lastBy.set(k, t); }
-  const subsEstimate = Array.from(lastBy.values()).reduce((s, t) => s + t.amount, 0);
+  // Tous les abonnements connus (dernier paiement de chacun) ; cochés par défaut s'ils ont été payés ces 2 derniers mois
+  const allSubs = new Map<string, Tx>();
+  for (const t of txs.filter(isTaggedSub).sort((a, b) => b.date.localeCompare(a.date))) if (!allSubs.has(subKey(t))) allSubs.set(subKey(t), t);
+  const subOn = (k: string, t: Tx) => (subCfg[k]?.off !== undefined ? !subCfg[k].off : Date.now() - Date.parse(t.date) < 62 * 864e5);
+  const subPrice = (k: string, t: Tx) => subCfg[k]?.amount ?? t.amount;
+  const lastBy = new Map(Array.from(allSubs).filter(([k, t]) => subOn(k, t)));
+  const subsEstimate = Array.from(lastBy).reduce((s, [k, t]) => s + subPrice(k, t), 0);
   const rows = ofYear.filter((t) => (!kind || t.kind === kind) && (!tag || tagsOf(t).includes(tag)));
   const years = Array.from(new Set([new Date().getFullYear(), ...txs.map((t) => Number(t.date.slice(0, 4)))])).sort((a, b) => b - a);
 
@@ -119,7 +133,7 @@ export default function Compta() {
         <div className="stat"><div className="muted">Chiffre d'affaires encaissé</div><div className="v pos">{eur(ca)}</div></div>
         <div className="stat"><div className="muted">Cotisations URSSAF estimées</div><div className="v">{eur(cotis)}</div></div>
         <div className="stat"><div className="muted">Dépenses</div><div className="v neg">{eur(depenses)}</div></div>
-        <div className="stat" title={Array.from(lastBy.values()).map((t) => `${t.client || t.label} : ${eur(t.amount)}`).join("\n")}><div className="muted">Abonnements estimés</div><div className="v neg">{eur(subsEstimate)}<span className="small muted"> /mois</span></div><div className="small muted">{lastBy.size ? `${lastBy.size} abonnement${lastBy.size > 1 ? "s" : ""} en cours` : "Tague tes dépenses « Abonnement »"}</div></div>
+        <div className="stat" style={{ cursor: "pointer" }} onClick={() => setShowSubs(true)} title="Cliquer pour cocher / décocher et modifier les prix"><div className="muted">Abonnements estimés</div><div className="v neg">{eur(subsEstimate)}<span className="small muted"> /mois</span></div><div className="small muted">{lastBy.size ? `${lastBy.size} abonnement${lastBy.size > 1 ? "s" : ""} en cours` : "Tague tes dépenses « Abonnement »"} · gérer</div></div>
         <div className="stat"><div className="muted">Reste estimé</div><div className="v">{eur(ca - cotis - depenses)}</div></div>
         <div className="stat">
           <div className="muted">Plafond micro ({eur(ceiling)})</div>
@@ -127,6 +141,28 @@ export default function Compta() {
           <div className="bar"><div style={{ width: `${pct}%`, background: pct > 90 ? "var(--red)" : undefined }} /></div>
         </div>
       </div>
+
+      {showSubs && (
+        <div className="overlay" onClick={() => setShowSubs(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0 }}>Abonnements pris en compte</h3>
+            {allSubs.size === 0 && <p className="muted">Aucune dépense taguée « Abonnement ».</p>}
+            {Array.from(allSubs).map(([k, t]) => (
+              <div key={k} className="row">
+                <label className="check" style={{ flex: 1 }}>
+                  <input type="checkbox" checked={subOn(k, t)} onChange={(e) => saveSubs({ ...subCfg, [k]: { ...subCfg[k], off: !e.target.checked } })} />
+                  {t.client || t.label}
+                </label>
+                <input type="number" step="0.01" style={{ width: 100 }} defaultValue={subPrice(k, t)}
+                  onBlur={(e) => { const v = parseFloat(e.target.value); saveSubs({ ...subCfg, [k]: { ...subCfg[k], amount: isNaN(v) || v === t.amount ? undefined : v } }); }} />
+                <span className="small muted">€/mois</span>
+              </div>
+            ))}
+            <p className="small muted">Décoché : retiré de l&apos;estimation et de la colonne « dont abonnements ». Prix vide = dernier montant payé.</p>
+            <div className="row"><span style={{ flex: 1 }} /><button className="primary" onClick={() => setShowSubs(false)}>OK</button></div>
+          </div>
+        </div>
+      )}
 
       <div className="row" style={{ margin: "28px 0 8px" }}>
         <h3 style={{ margin: 0 }}>Par mois</h3>
