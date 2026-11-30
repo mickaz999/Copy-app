@@ -19,6 +19,8 @@ export function parisNow() {
   return { day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), minute: Number(parts.minute) };
 }
 
+// Intervalle entre deux passages de cron-job.org (minutes)
+const CRON_STEP = 15;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
 type Push = { title: string; body: string; url?: string; tag?: string; ref?: string };
@@ -143,15 +145,16 @@ export async function runCron(appUrl: string) {
     }
   }
 
-  // Rappel avant chaque RDV
+  // Rappel avant chaque RDV. Le cron passe toutes les CRON_STEP min : on prévient dès qu'on entre dans
+  // [rappel, rappel + CRON_STEP[ pour ne jamais rater un RDV entre deux passages (le rappel arrive un peu en avance, jamais en retard).
   if (s.pushEnabled && s.eventReminder > 0 && pushConfigured()) {
     const from = new Date();
-    const to = new Date(from.getTime() + (s.eventReminder + 6) * 60_000);
+    const to = new Date(from.getTime() + (s.eventReminder + CRON_STEP + 6) * 60_000);
     const { events } = await getEvents(from, to);
     for (const e of events) {
       if (e.allDay) continue;
       const mins = Math.round((new Date(e.start).getTime() - Date.now()) / 60_000);
-      if (mins < 0 || mins > s.eventReminder) continue;
+      if (mins < 0 || mins >= s.eventReminder + CRON_STEP) continue;
       if (!(await once(`ev:${e.id}:${e.start}`))) continue;
       const when = mins <= 1 ? "maintenant" : mins >= 60 ? `dans ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60}` : ""}` : `dans ${mins} min`;
       await sendPush({
@@ -171,7 +174,7 @@ export async function runCron(appUrl: string) {
     for (const t of todays) {
       const [h, m] = t.startTime.split(":").map(Number);
       const mins = h * 60 + m - nowMin;
-      if (mins < 0 || mins > s.eventReminder) continue;
+      if (mins < 0 || mins >= s.eventReminder + CRON_STEP) continue;
       if (!(await once(`task:${t.id}:${now.day}:${t.startTime}`))) continue;
       const when = mins <= 1 ? "maintenant" : mins >= 60 ? `dans ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60}` : ""}` : `dans ${mins} min`;
       await sendPush({ title: `⏰ ${t.title} ${mins <= 1 ? "commence maintenant" : "commence bientôt"}`, body: `Tâche à ${t.startTime} (${when})`, url: "/planning", tag: `task-${t.id}` });
