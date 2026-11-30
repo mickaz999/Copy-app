@@ -20,6 +20,11 @@ export async function POST(req: Request, { params }: { params: { model: string }
     const declared = JSON.stringify(body.declared.map(String).filter((m: string) => /^\d{4}-\d{2}$/.test(m)));
     return NextResponse.json(await db.settings.upsert({ where: { id: 1 }, create: { declared }, update: { declared } }));
   }
+  if (params.model === "settings" && body.subs && typeof body.subs === "object") {
+    // Abonnements cochés / décochés et prix modifiés (Compta)
+    const subs = JSON.stringify(body.subs);
+    return NextResponse.json(await db.settings.upsert({ where: { id: 1 }, create: { subs }, update: { subs } }));
+  }
   if (params.model === "settings") {
     const data = {
       rate: Number(body.rate) || 0,
