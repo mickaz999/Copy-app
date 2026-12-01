@@ -2493,3 +2493,80 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 @keyframes save-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes save-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .save-sheet, .save-sheet-bg { animation: none; } }
+
+/* Envoi vers R2 (livraisons) et compteur de stockage */
+.r2-up { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.r2-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px; border: 2px dashed var(--border); border-radius: 14px; cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+.r2-drop:hover, .r2-drop.on { border-color: var(--accent); background: var(--accent-soft); }
+.r2-job { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.r2-job .row { justify-content: space-between; }
+.r2-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.r2-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.r2-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.r2-total b { font-size: 26px; }
+.r2-split { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; font-size: 14px; }
+.r2-cost { margin-bottom: 12px; }
+.r2-cost.neg b { color: var(--red); }
+.r2-hist { display: flex; align-items: flex-end; gap: 10px; min-height: 100px; margin-bottom: 12px; }
+.r2-hist-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.r2-hist-col i { display: block; width: 100%; max-width: 38px; border-radius: 6px 6px 0 0; background: var(--accent); }
+.r2-hist-col i.over { background: var(--red); }
+
+/* Présentation en cartes (livraisons, dépôts) : une carte dépliée prend toute la largeur */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin: 14px 0; align-items: start; }
+.grid-card { margin: 0 !important; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); transition: border-color .15s, transform .15s; }
+.grid-card:not(.open):hover { border-color: var(--accent); transform: translateY(-2px); }
+.grid-card.open { grid-column: 1 / -1; }
+.grid-card:not(.open) .liv-row { flex-wrap: wrap; align-items: flex-start; row-gap: 10px; }
+.grid-card:not(.open) .liv-row-main { flex: 1 1 100%; }
+@media (max-width: 640px) { .card-grid { grid-template-columns: 1fr; } }
+
+/* Cartes de dépôt */
+.drop-card { display: flex; flex-direction: column; gap: 14px; }
+.dc-head { display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+.dc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dc-status { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.dc-status.in { background: var(--accent); color: #fff; }
+.dc-status.wait { background: var(--accent-soft); color: var(--accent); }
+.dc-status.off { background: var(--border); color: var(--muted); }
+.dc-client { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dc-chev { margin-left: auto; flex-shrink: 0; color: var(--muted); }
+.dc-title { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+.dc-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.dc-foot { display: flex; gap: 8px; margin-top: 6px; }
+.dc-foot .primary { flex: 1; justify-content: center; }
+.dc-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.dc-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dc-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.dc-panel-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dc-file { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.dc-file.gone { opacity: .5; }
+.dc-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-dl { display: inline-flex; padding: 6px; border-radius: 8px; color: var(--accent); }
+.dc-dl:hover { background: var(--accent-soft); }
+.dc-wide { width: 100%; justify-content: center; }
+.dc-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.dc-btns button { flex: 1; justify-content: center; }
+.dc-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.dc-toggle { cursor: pointer; }
+.dc-del { align-self: flex-start; }
+@media (max-width: 760px) { .dc-body { grid-template-columns: 1fr; } }
+/* Textes des cartes de dépôt : une seule échelle (titres 15, texte 14, infos 13) */
+.drop-card .dc-h { font-size: 15px; font-weight: 600; }
+.drop-card .dc-panel button { font-size: 14px; white-space: nowrap; }
+.drop-card .dc-btns button { padding: 8px 10px; }
+.drop-card .dc-sub { opacity: .8; font-weight: 400; margin-left: 2px; }
+.drop-card .dc-fmeta { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.drop-card .drop-brief-admin b { font-size: 15px; }
+.drop-card .drop-brief-admin p { font-size: 14px; margin: 6px 0 0; }
+.drop-card .dc-link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.drop-card .dc-link:hover { text-decoration: underline; }
+.drop-card .dc-del { font-size: 13px; }
+
+/* Cartes de livraison (mêmes bases que les cartes de dépôt) */
+.dc-status.ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.liv-card .liv-open { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
+.liv-card .liv-open .liv-vblock > b, .liv-card .liv-open h3 { font-size: 15px; font-weight: 600; }
+.liv-card .liv-open button { font-size: 14px; white-space: nowrap; }
+.liv-card .liv-open .field-line { font-size: 13px; color: var(--muted); }
+.liv-card .liv-open .liv-actions { gap: 8px; }

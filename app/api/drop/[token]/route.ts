@@ -4,6 +4,7 @@ import { dropExpiry, ensurePath, startUpload } from "@/lib/frameio";
 import { getSettings, sendPush } from "@/lib/notify";
 import { dropTask } from "@/lib/deliveryTasks";
 import { spaceFor, spacePath } from "@/lib/clients";
+import { completeUpload, freeKey, RUSH_DAYS, safeName, startUpload as r2Start } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function GET(_: Request, { params }: { params: { token: string } })
   const l = await find(params.token);
   if (!l || !l.active) return NextResponse.json({ error: "Ce lien de dépôt n'est plus actif." }, { status: 404 });
   if (dropExpiry(l).getTime() < Date.now()) return NextResponse.json({ error: "Ce lien de dépôt a expiré. Demande-moi un nouveau lien si besoin." }, { status: 410 });
-  return NextResponse.json({ space: spacePath(await spaceFor(l.client)), notes: l.notes.map((n) => ({ text: n.text, audio: !!n.audio, author: n.author, createdAt: n.createdAt })), expiresAt: dropExpiry(l), title: l.title, client: l.client, message: l.message, files: l.files.map((f) => ({ name: f.name, size: f.size, author: f.author, createdAt: f.createdAt })) });
+  return NextResponse.json({ keepDays: l.storage === "r2" ? RUSH_DAYS : 0, space: spacePath(await spaceFor(l.client)), notes: l.notes.map((n) => ({ text: n.text, audio: !!n.audio, author: n.author, createdAt: n.createdAt })), expiresAt: dropExpiry(l), title: l.title, client: l.client, message: l.message, files: l.files.map((f) => ({ name: f.name, size: f.size, author: f.author, createdAt: f.createdAt })) });
 }
 
 // start : prépare l'envoi d'un fichier sur Frame.io ; done : fichier reçu ; finish : fin d'un envoi groupé (notification + tâche)
@@ -31,6 +32,14 @@ export async function POST(req: Request, { params }: { params: { token: string }
     if (!name || !(size > 0)) return NextResponse.json({ error: "Fichier invalide." }, { status: 400 });
     // Fichier venant d'un dossier déposé : on recrée ses sous-dossiers sur Frame.io
     const parts = String(b.dir ?? "").split("/").filter(Boolean).slice(0, 8);
+    // R2 : rangé dans rushs/<projet>/<sous-dossiers>/<fichier>
+    if (l.storage === "r2") {
+      try {
+        const key = await freeKey(`${l.prefix}${parts.map(safeName).map((p) => `${p}/`).join("")}${safeName(name)}`);
+        const up = await r2Start(key, String(b.type ?? ""), size);
+        return NextResponse.json({ fileId: key, uploadId: up.uploadId, urls: up.urls, mediaType: String(b.type ?? "") });
+      } catch (e) { return NextResponse.json({ error: `Envoi refusé : ${(e as Error).message}` }, { status: 502 }); }
+    }
     try {
       const folderId = parts.length ? await ensurePath(l.accountId, l.folderId, parts) : l.folderId;
       return NextResponse.json(await startUpload(l.accountId, folderId, name, size));
@@ -55,6 +64,13 @@ export async function POST(req: Request, { params }: { params: { token: string }
     if (s.pushEnabled) await sendPush({ ...msg }).catch(() => {});
     return NextResponse.json({ ok: true });
   }
+  // R2 : tous les morceaux sont arrivés, on assemble le fichier
+  if (b.action === "complete" && l.storage === "r2") {
+    const key = String(b.fileId ?? "");
+    if (!key.startsWith(l.prefix) || key.includes("..")) return NextResponse.json({ error: "Fichier invalide." }, { status: 400 });
+    try { await completeUpload(key, String(b.uploadId), Array.isArray(b.etags) ? b.etags.map(String) : []); return NextResponse.json({ ok: true }); }
+    catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
+  }
   if (b.action === "done") {
     await db.dropFile.create({ data: { linkId: l.id, name: String(b.name ?? "").slice(0, 300), size: Number(b.size) || 0, fileId: String(b.fileId ?? ""), author } });
     return NextResponse.json({ ok: true });
@@ -66,7 +82,7 @@ export async function POST(req: Request, { params }: { params: { token: string }
     const s = await getSettings();
     // Notification et tâche « Dérusher » (une seule par lien, les nouveaux fichiers en sous-tâches) en parallèle
     await Promise.all([
-      s.pushEnabled ? sendPush({ title: `Rushs reçus · ${l.title}`, body: `${who} a déposé ${names.length} fichier${names.length > 1 ? "s" : ""} (${gb(total)}).`, url: "/livraisons", tag: `drop-${l.id}-${Date.now()}` }).catch(() => {}) : null,
+      s.pushEnabled ? sendPush({ title: `Rushs reçus · ${l.title}`, body: `${who} a déposé ${names.length} fichier${names.length > 1 ? "s" : ""} (${gb(total)}).`, url: "/depots", tag: `drop-${l.id}-${Date.now()}` }).catch(() => {}) : null,
       dropTask(l, names, who, total).catch(() => {}),
     ]);
     return NextResponse.json({ ok: true });

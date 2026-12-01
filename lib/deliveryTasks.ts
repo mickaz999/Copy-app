@@ -126,10 +126,12 @@ export async function pullFrameComments(only?: string) {
   return added;
 }
 
-// Liens de livraison expirés depuis plus de 7 jours : supprimés (les fichiers restent sur Frame.io)
+// Liens de livraison expirés : supprimés de l'app (fichiers Frame.io conservés ; R2 effacés d'abord par purgeR2).
+// Les fiches clients ne sont jamais supprimées.
 export async function purgeExpiredDeliveries() {
-  const list = await db.delivery.findMany({ where: { mode: "page" }, select: { id: true, createdAt: true, expiresAt: true } });
-  const old = list.filter((d) => (d.expiresAt ?? new Date(d.createdAt.getTime() + 30 * 864e5)).getTime() + 7 * 864e5 < Date.now()).map((d) => d.id);
+  const list = await db.delivery.findMany({ where: { mode: "page" }, select: { id: true, createdAt: true, expiresAt: true, storage: true, purgedAt: true } });
+  // R2 : une livraison dont les fichiers n'ont pas encore été effacés attend la purge R2 (sinon fichiers orphelins)
+  const old = list.filter((d) => (d.storage !== "r2" || d.purgedAt) && (d.expiresAt ?? new Date(d.createdAt.getTime() + 30 * 864e5)).getTime() < Date.now()).map((d) => d.id);
   if (old.length) await db.delivery.deleteMany({ where: { id: { in: old } } });
   return old.length;
 }

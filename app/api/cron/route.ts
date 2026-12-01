@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runCron } from "@/lib/notify";
 import { mergeDropTasks, pullFrameComments, purgeExpiredDeliveries, remindEmptyDrops, remindExpiringDeliveries } from "@/lib/deliveryTasks";
 import { frameConnected } from "@/lib/frameio";
+import { purgeExpiredDrops, purgeR2, snapshotR2 } from "@/lib/r2jobs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -25,6 +26,9 @@ export async function GET(req: Request) {
     const secondary = Promise.all([
       step(frameConnected().then(async (ok) => { if (ok) { const n = await pullFrameComments(); if (n) log.push(`${n} retour(s) Frame.io`); } }), "Frame.io"),
       step(mergeDropTasks().then((n) => { if (n) log.push(`${n} tâche(s) « Dérusher » en double fusionnée(s)`); }), "fusion dérush"),
+      step(purgeR2().then((n) => { if (n) log.push(`${n} fichier(s) R2 supprimé(s) (fin de conservation)`); }), "purge R2"),
+      step(purgeExpiredDrops().then((n) => { if (n) log.push(`${n} lien(s) de dépôt expiré(s) supprimé(s)`); }), "purge dépôts"),
+      step(snapshotR2().then((t) => { if (t) log.push(t); }), "relevé R2"),
       step(purgeExpiredDeliveries().then((n) => { if (n) log.push(`${n} lien(s) de livraison expiré(s) supprimé(s)`); }), "purge"),
     ]);
     await Promise.race([secondary, new Promise((ok) => setTimeout(() => { log.push("tâches secondaires coupées après 10 s (reprise au prochain passage)"); ok(null); }, 10_000))]);

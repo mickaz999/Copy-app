@@ -1,4 +1,5 @@
 "use client";
+import { newUploadState, sendParts, UploadState } from "@/lib/upload";
 import { tokenOf } from "@/lib/site";
 import { fetchJson } from "@/lib/fetchJson";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import ContactBlock from "@/components/ContactBlock";
 import VoiceButton from "@/components/VoiceButton";
 import { readAuthor, saveAuthor } from "@/lib/author";
 
-type Info = { space?: string; notes?: { text: string; audio: boolean; author: string }[]; expiresAt?: string; title: string; client: string; message: string; files: { name: string; size: number; author: string; createdAt: string }[] };
+type Info = { keepDays?: number; space?: string; notes?: { text: string; audio: boolean; author: string }[]; expiresAt?: string; title: string; client: string; message: string; files: { name: string; size: number; author: string; createdAt: string }[] };
 type Job = { dir: string; key: string; file: File; sent: number; status: "wait" | "up" | "ok" | "err"; error?: string };
 
 const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} Go` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} Mo` : `${Math.ceil(n / 1e3)} Ko`);
@@ -93,37 +94,24 @@ export default function Drop({ params }: { params: { token: string } }) {
   const patch = (key: string, p: Partial<Job>) => setJobs((all) => all.map((j) => (j.key === key ? { ...j, ...p } : j)));
   const post = (body: object) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ author, ...body }) });
 
-  // Page cachée (appli quittée, écran verrouillé) : le navigateur met l'envoi en pause ; on attend le retour
-  const waitVisible = () => new Promise<void>((ok) => {
-    if (document.visibilityState === "visible") return ok();
-    const on = () => { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", on); ok(); } };
-    document.addEventListener("visibilitychange", on);
-  });
   // Envoi en cours par fichier : on reprend au morceau où on s'était arrêté (pas de renvoi depuis le début)
-  const progress = useRef<Record<string, { fileId: string; type: string; urls: { url: string; size: number }[]; next: number; offset: number }>>({});
+  const progress = useRef<Record<string, { fileId: string; uploadId?: string; st: UploadState }>>({});
 
   async function sendOne(job: Job) {
     patch(job.key, { status: "up", error: undefined });
     let st = progress.current[job.key];
     if (!st) {
-      const r = await post({ action: "start", name: job.file.name, size: job.file.size, dir: job.dir });
+      const r = await post({ action: "start", name: job.file.name, size: job.file.size, dir: job.dir, type: job.file.type });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? "Envoi refusé");
-      st = progress.current[job.key] = { fileId: j.fileId, type: j.mediaType || job.file.type || "application/octet-stream", urls: j.urls, next: 0, offset: 0 };
+      // R2 (uploadId) : rien d'autre que le type ; Frame.io : accès privé demandé à chaque morceau
+      const type = j.uploadId ? job.file.type : j.mediaType || job.file.type || "application/octet-stream";
+      st = progress.current[job.key] = { fileId: j.fileId, uploadId: j.uploadId, st: newUploadState(j.urls, type, j.uploadId ? undefined : { "x-amz-acl": "private" }) };
     }
-    for (; st.next < st.urls.length; st.next++) {
-      const part = st.urls[st.next];
-      const chunk = job.file.slice(st.offset, st.offset + part.size);
-      // Coupure ou page mise en pause : on réessaie (en attendant que la page revienne au premier plan)
-      for (let attempt = 1; ; attempt++) {
-        await waitVisible();
-        const res = await fetch(part.url, { method: "PUT", body: chunk, headers: { "Content-Type": st.type, "x-amz-acl": "private" } }).catch(() => null);
-        if (res?.ok) break;
-        if (attempt >= 8) throw new Error("Connexion trop instable : appuie sur Envoyer pour reprendre");
-        await new Promise((ok) => setTimeout(ok, Math.min(1500 * attempt, 8000)));
-      }
-      st.offset += part.size;
-      patch(job.key, { sent: Math.min(st.offset, job.file.size) });
+    const etags = await sendParts(job.file, st.st, (sent) => patch(job.key, { sent }));
+    if (st.uploadId) {
+      const c = await post({ action: "complete", fileId: st.fileId, uploadId: st.uploadId, etags });
+      if (!c.ok) { delete progress.current[job.key]; throw new Error((await c.json().catch(() => ({}))).error ?? "Envoi interrompu : appuie sur Envoyer pour recommencer ce fichier"); }
     }
     const j = st;
     await post({ action: "done", name: job.file.name, size: job.file.size, fileId: j.fileId });
@@ -172,6 +160,7 @@ export default function Drop({ params }: { params: { token: string } }) {
           <span className="eyebrow">{info.client ? `dépôt de rushs · ${info.client}` : "dépôt de rushs"}</span>
           <h1>{info.title}</h1>
           <p className="liv-msg">{info.message || "Glisse tes rushs ici, ils m'arrivent directement. Aucun compte à créer."}</p>
+          {!!info.keepDays && <p className="muted small">Les fichiers sont gardés {info.keepDays} jours, le temps que je les récupère.</p>}
           {info.expiresAt && <div className="liv-chips"><span className="liv-days">{(() => { const n = Math.ceil((Date.parse(info.expiresAt) - Date.now()) / 864e5); return n <= 1 ? "Lien valable encore 1 jour" : `Lien valable encore ${n} jours`; })()}</span><span>jusqu&apos;au {new Date(info.expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</span></div>}
         </div>
       </header>

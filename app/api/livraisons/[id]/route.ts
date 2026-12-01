@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { expiryOf, LINK_DAYS, nets } from "@/lib/frameio";
 import { pullFrameComments, syncCommentResolved } from "@/lib/deliveryTasks";
+import { DFile, keysOf } from "@/lib/media";
+import { removeKeys } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       if (d.approvedV === n) { upd.approvedV = 0; upd.approvedAt = null; }
     } else if (b.op === "remove") {
       if (files.length < 2) return NextResponse.json({ error: "Il faut garder au moins une vidéo." }, { status: 400 });
-      files.splice(i, 1);
+      const [out] = files.splice(i, 1);
+      if (d.storage === "r2") await removeKeys(keysOf([out as DFile])).catch(() => {});
       // Les numéros des vidéos suivantes reculent d'un cran (retours, validations)
       await db.deliveryComment.deleteMany({ where: { deliveryId: d.id, version: n } });
       await db.deliveryComment.updateMany({ where: { deliveryId: d.id, version: { gt: n } }, data: { version: { decrement: 1 } } });
@@ -54,6 +57,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // Prolonger le lien d'un mois à partir d'aujourd'hui (ou de sa date de fin si elle est plus tard)
   if (b.action === "extend") {
     const cur = await db.delivery.findUniqueOrThrow({ where: { id: params.id } });
+    if (cur.purgedAt) return NextResponse.json({ error: "Les fichiers de cette livraison ont déjà été supprimés : crée une nouvelle livraison." }, { status: 400 });
     const end = Math.max(Date.now(), expiryOf(cur).getTime());
     data.expiresAt = new Date(end + LINK_DAYS * 864e5);
   }
@@ -66,5 +70,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(_: Request, { params }: { params: { id: string } }) {
+  // R2 : les fichiers partent avec la livraison
+  const d = await db.delivery.findUnique({ where: { id: params.id } });
+  if (d?.storage === "r2") await removeKeys(keysOf([...JSON.parse(d.files || "[]"), ...JSON.parse(d.drafts || "[]")])).catch(() => {});
   return NextResponse.json(await db.delivery.delete({ where: { id: params.id } }));
 }

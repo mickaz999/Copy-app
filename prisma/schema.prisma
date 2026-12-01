@@ -138,6 +138,8 @@ model NotifSettings {
   blockCalendar  String  @default("")  // agenda Google où bloquer les tâches avec horaire
   mailAccount    String  @default("")  // compte Google (GoogleAccount.id) qui envoie les mails ; vide = le premier connecté
   signature      String  @default("{}") // signature des mails : JSON { name, title, phone, site, logo, clients }
+  r2Budget       Float   @default(10)  // alerte si l'estimation R2 du mois dépasse ce montant ($)
+  r2AlertMonth   String  @default("")  // mois (YYYY-MM) de la dernière alerte budget
   sendAs         String  @default("")  // adresse d'expéditeur pour tous les mails (alias « Envoyer en tant que » de Gmail) ; vide = adresse du compte
 }
 
@@ -263,6 +265,10 @@ model Delivery {
   downloadedAt DateTime? // premier téléchargement par le client
   expiresAt  DateTime? // fin de validité du lien (vide = 1 mois après la création)
   approvedV  Int      @default(0)    // numéro de la version validée
+  storage    String   @default("frame") // frame = vidéos sur Frame.io ; r2 = fichiers envoyés depuis l'app (Cloudflare R2)
+  drafts     String   @default("[]")    // R2 : fichiers envoyés mais pas encore montrés au client (JSON, comme files + replace?)
+  sentAt     DateTime?                  // R2 : dernier « Envoyer »
+  purgedAt   DateTime?                  // R2 : fichiers supprimés (30 jours après l'envoi)
   createdAt  DateTime @default(now())
   comments   DeliveryComment[]
   viewers    DeliveryViewer[]
@@ -331,6 +337,8 @@ model DropLink {
   accountId  String
   folderId   String     // dossier Frame.io de destination
   folderName String     @default("")
+  storage    String     @default("frame") // frame | r2 (rushs rangés dans rushs/<dossier>/ sur R2)
+  prefix     String     @default("")      // R2 : dossier des rushs de ce lien
   active     Boolean    @default(true)
   expiresAt  DateTime?  // fin de validité (vide = 1 semaine après la création)
   createdAt  DateTime   @default(now())
@@ -355,8 +363,9 @@ model DropFile {
   link      DropLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
   name      String
   size      Float
-  fileId    String   @default("")
+  fileId    String   @default("")  // Frame.io : id du fichier ; R2 : clé du fichier
   author    String   @default("")
+  deletedAt DateTime?                // R2 : supprimé (7 jours après le dépôt)
   createdAt DateTime @default(now())
 }
 
@@ -469,5 +478,14 @@ model Product {
   id        String   @id @default(cuid())
   name      String
   unitPrice Float    @default(0)
+  createdAt DateTime @default(now())
+}
+
+// Stockage R2 relevé une fois par jour (compteur de facturation, historique)
+model StorageDay {
+  day       String   @id // YYYY-MM-DD
+  rushs     Float    @default(0) // octets sous rushs/
+  livraisons Float   @default(0) // octets sous livraisons/
+  total     Float    @default(0) // octets dans tout le bucket
   createdAt DateTime @default(now())
 }

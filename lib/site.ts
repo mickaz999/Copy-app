@@ -1,5 +1,6 @@
 // Adresse publique des liens envoyés aux clients (livraisons, RDV, dépôts)
-export const PUBLIC_URL = "https://client.maderinoprod.com";
+// En local (test), NEXT_PUBLIC_PUBLIC_URL=http://localhost:3000 garde les liens sur la machine
+export const PUBLIC_URL = process.env.NEXT_PUBLIC_PUBLIC_URL || "https://client.maderinoprod.com";
 
 // Liens lisibles : /l/nom-du-client-<jeton> (le jeton = 16 derniers caractères, c'est lui qui compte)
 export const slugify = (n: string) => n.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
