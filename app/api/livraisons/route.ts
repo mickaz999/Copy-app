@@ -3,6 +3,7 @@ import { randomBytes } from "crypto";
 import { emailsOf, nameKey, spacesFor } from "@/lib/clients";
 import { db } from "@/lib/db";
 import { nets } from "@/lib/frameio";
+import { r2Configured } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,14 @@ export async function POST(req: Request) {
     return NextResponse.json(await db.notifSettings.upsert({ where: { id: 1 }, create: { reviewUrl: url }, update: { reviewUrl: url } }));
   }
   const files = Array.isArray(b.files) ? b.files.map((f: any) => ({ fileId: String(f.fileId), name: String(f.name ?? "") })) : [];
+  // Livraison hébergée sur R2 : créée vide, les fichiers s'ajoutent ensuite (brouillons, puis « Envoyer »)
+  if (b.storage === "r2") {
+    if (!r2Configured()) return NextResponse.json({ error: "R2 n'est pas configuré (variables R2_…)." }, { status: 500 });
+    if (!String(b.title ?? "").trim()) return NextResponse.json({ error: "Titre requis." }, { status: 400 });
+    return NextResponse.json(await db.delivery.create({
+      data: { storage: "r2", accountId: "", token: randomBytes(12).toString("base64url"), title: String(b.title).slice(0, 200), client: String(b.client ?? "").slice(0, 200), message: String(b.message ?? "").slice(0, 2000), files: "[]", mode: "page", kind: b.kind === "videos" ? "videos" : "versions", networks: JSON.stringify(nets(b.networks)) },
+    }));
+  }
   if (!b.title || !b.accountId || (!files.length && !b.folderId)) return NextResponse.json({ error: "Titre, compte et au moins une vidéo requis." }, { status: 400 });
   return NextResponse.json(await db.delivery.create({
     data: { token: randomBytes(12).toString("base64url"), title: String(b.title).slice(0, 200), client: String(b.client ?? "").slice(0, 200), message: String(b.message ?? "").slice(0, 2000), accountId: String(b.accountId), files: JSON.stringify(files), download: b.download !== false, mode: b.mode === "frame" ? "frame" : "page", kind: b.folderId ? "folder" : b.kind === "videos" ? "videos" : "versions", folderId: String(b.folderId ?? ""), networks: JSON.stringify(nets(b.networks)) },

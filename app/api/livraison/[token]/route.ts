@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { COOKIE as SESSION, verifyToken } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canDownload, expiryOf, fileMedia, isExpired, pool } from "@/lib/frameio";
+import { canDownload, expiryOf, isExpired, pool } from "@/lib/frameio";
+import { mediaOf, qualitiesOf } from "@/lib/media";
 import { getSettings, sendPush } from "@/lib/notify";
 import { commentToTask } from "@/lib/deliveryTasks";
 import { publicMessages, saveAudio } from "@/lib/deliveryMessages";
@@ -42,13 +43,10 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     email && !admin && countable ? db.deliveryViewer.findUnique({ where: { deliveryId_email: { deliveryId: d.id, email } } }).then((v) => v ? null : addViewer(d, email)).catch(() => {}) : null,
     pool(files, 6, async (f, i) => {
     try {
-      const m = await fileMedia(d.accountId, f.fileId);
+      const m = await mediaOf(d, f);
       const dl = canDownload(d, i + 1);
       // Choix de qualité dispo dès le départ (même avant validation) : HD, léger, original
-      const qualities = [
-        ...(m.originalPlay || m.hq ? [{ key: "original", label: "Original", url: m.originalPlay || m.hq }] : []),
-        ...(m.efficient ? [{ key: "light", label: "Léger", url: m.efficient }] : []),
-      ];
+      const qualities = qualitiesOf(d, m);
       return { qualities, v: i + 1, name: f.name || m.name, mediaType: m.mediaType, play: canDownload(d, i + 1) ? m.play : m.light, thumb: m.thumb, original: canDownload(d, i + 1) ? m.original : "", locked: d.download && !canDownload(d, i + 1), old: d.kind !== "videos" && i + 1 < files.length, ready: !!m.play };
     } catch {
       return { v: i + 1, name: f.name, mediaType: "", play: "", thumb: "", original: "", ready: false };

@@ -1,6 +1,6 @@
 import { tokenOf } from "@/lib/site";
 import { db } from "@/lib/db";
-import { fileMedia } from "@/lib/frameio";
+import { DFile, mediaOf } from "@/lib/media";
 import { ogCard } from "@/lib/ogCard";
 
 export const runtime = "nodejs";
@@ -12,8 +12,8 @@ export const alt = "Livraison maderino production";
 export default async function Image({ params }: { params: { token: string } }) {
   const d = await db.delivery.findUnique({ where: { token: tokenOf(params.token) } }).catch(() => null);
   if (!d) return ogCard({ title: "Livraison", kicker: "livraison privée", sub: "maderino production" });
-  const files: { fileId: string }[] = JSON.parse(d.files || "[]");
-  const bg = files[0] ? await fileMedia(d.accountId, files[0].fileId).then((m) => m.thumb).catch(() => "") : "";
+  const files: DFile[] = JSON.parse(d.files || "[]");
+  const bg = files[0] ? await mediaOf(d, files[0]).then((m) => m.thumb).catch(() => "") : "";
   const n = files.length;
   const sub = d.kind === "folder" ? "Dossier de livraison" : n > 1 ? `${n} fichiers à découvrir` : "Ta vidéo est prête";
   return ogCard({ title: d.client.trim() ? `Livraison ${d.client.trim()}` : d.title, kicker: d.client.trim() ? d.title.toLowerCase() : "livraison", sub, bg: bg || undefined });

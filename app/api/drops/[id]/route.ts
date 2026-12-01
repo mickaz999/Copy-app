@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { DROP_DAYS, dropExpiry } from "@/lib/frameio";
+import { fileUrl, removeKeys } from "@/lib/r2";
+
+// R2 : téléchargement d'un rush reçu (?file=<id du fichier>) par adresse signée
+export async function GET(req: Request, { params }: { params: { id: string } }) {
+  const id = new URL(req.url).searchParams.get("file") ?? "";
+  const f = await db.dropFile.findFirst({ where: { id, linkId: params.id }, include: { link: true } });
+  if (!f || f.link.storage !== "r2" || f.deletedAt) return NextResponse.json({ error: "Fichier introuvable ou déjà supprimé." }, { status: 404 });
+  return NextResponse.redirect(await fileUrl(f.fileId, f.name, 24 * 3600));
+}
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +28,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(_: Request, { params }: { params: { id: string } }) {
+  // R2 : les rushs reçus partent avec le lien
+  const l = await db.dropLink.findUnique({ where: { id: params.id }, include: { files: true } });
+  if (l?.storage === "r2") await removeKeys(l.files.filter((f) => !f.deletedAt).map((f) => f.fileId)).catch(() => {});
   return NextResponse.json(await db.dropLink.delete({ where: { id: params.id } }));
 }

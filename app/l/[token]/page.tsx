@@ -41,7 +41,9 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const feedEnd = useRef<HTMLDivElement>(null);
   const [voice, setVoice] = useState("");
   // Qualité de lecture choisie (vide = par défaut) ; la lecture reprend au même moment
-  const [quality, setQuality] = useState("");
+  // Qualité choisie retenue sur l'appareil pour les vidéos suivantes
+  const [quality, setQualityState] = useState(() => { try { return localStorage.getItem("liv-quality") ?? ""; } catch { return ""; } });
+  const setQuality = (k: string) => { setQualityState(k); try { localStorage.setItem("liv-quality", k); } catch {} };
   const resumeAt = useRef(0);
   // Galerie : la vidéo / photo choisie s'ouvre en grand dans une fenêtre
   const [lb, setLb] = useState(false);
