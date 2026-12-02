@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runCron } from "@/lib/notify";
 import { mergeDropTasks, pullFrameComments, purgeExpiredDeliveries, remindEmptyDrops, remindExpiringDeliveries } from "@/lib/deliveryTasks";
 import { frameConnected } from "@/lib/frameio";
+import { purgeTransfers } from "@/lib/transfers";
 import { purgeExpiredDrops, purgeR2, snapshotR2 } from "@/lib/r2jobs";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export async function GET(req: Request) {
       step(remindEmptyDrops().then((n) => { if (n) log.push(`${n} rappel(s) « dépose tes rushs »`); }), "relance dépôt"),
       step(remindExpiringDeliveries(url.origin).then((n) => { if (n) log.push(`${n} mail(s) de relance « lien bientôt expiré »`); }), "relance livraison"),
     ]);
+    await step(purgeTransfers().then((n) => { if (n) log.push(`${n} fichier(s) de transfert supprimé(s) (48 h écoulées)`); }), "purge transferts");
     log.push(...(await runCron(url.origin)));
     // Tâches secondaires (Frame.io, fusion, purge) : limitées à 10 s pour ne pas tourner jusqu'au timeout
     const secondary = Promise.all([

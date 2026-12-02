@@ -10,3 +10,4 @@ const pretty = (x: { token: string; client?: string; title?: string }, fallback:
 export const isLegacy = (s: string, len: number) => decodeURIComponent(s).length <= len;
 export const deliveryUrl = (d: { token: string; client?: string; title?: string }) => `${PUBLIC_URL}/l/${pretty(d, "livraison")}`;
 export const dropUrl = (d: { token: string; client?: string; title?: string }) => `${PUBLIC_URL}/d/${pretty(d, "depot")}`;
+export const transferUrl = (d: { token: string; client?: string; title?: string }) => `${PUBLIC_URL}/t/${pretty(d, "transfert")}`;
