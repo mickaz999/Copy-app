@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { COOKIE as SESSION, verifyToken } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { transferUrl } from "@/lib/site";
 import { keyFromSlug, addClientEmail, clientItems, emailsOf } from "@/lib/clients";
 import { dropExpiry, expiryOf, fileMedia, pool } from "@/lib/frameio";
 import { getSettings, sendPush } from "@/lib/notify";
@@ -24,7 +25,7 @@ export async function GET(req: Request, { params }: { params: { key: string } })
   const admin = await verifyToken(req.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${SESSION}=([^;]+)`))?.[1]);
   if (!email && !admin) return NextResponse.json({ needEmail: true, name: c.name }, { status: 401 });
   // Mail retenu par l'appareil : il sert seulement à ne pas redemander ; il ne rejoint la fiche que s'il est tapé ici (POST)
-  const { deliveries, drops } = await clientItems(c.nameKey);
+  const { deliveries, drops, transfers } = await clientItems(c.nameKey);
   const items = await pool(deliveries, 6, async (d) => {
     const files: { fileId: string }[] = JSON.parse(d.files || "[]");
     let thumb = "";
@@ -36,6 +37,7 @@ export async function GET(req: Request, { params }: { params: { key: string } })
   const res = NextResponse.json({
     name: c.name,
     deliveries: items,
+    transfers: transfers.map((t) => ({ url: transferUrl(t), title: t.title, expiresAt: t.expiresAt })),
     drops: drops.map((l) => ({ token: l.token, title: l.title, expiresAt: dropExpiry(l), createdAt: l.createdAt })),
   });
   if (email && !cookie && !admin) res.cookies.set("liv_viewer", email, COOKIE);
