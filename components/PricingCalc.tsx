@@ -114,7 +114,7 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
               <ul className="muted small" style={{ margin: "6px 0", paddingLeft: 18 }}>{o.inclus.map((i) => <li key={i}>{i}</li>)}</ul>
               {o.tag && <div className="tag" style={{ display: "inline-block", marginBottom: 6 }}>{o.tag}</div>}
               <div className="row" style={{ justifyContent: "space-between" }}>{stat("Temps", fmtH(h))}{stat(`Coût à ${t} €/h`, eur(h * t))}{stat("Taux réel", tx(reel), reel < t)}{stat("Par vidéo", eur(o.prix / o.videos))}</div>
-              <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: `${o.nom} : ${o.sous} (${o.inclus.join(", ")})`, qty: 1, unitPrice: o.prix }) })}</div>
+              <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: o.sous === "par mois" ? `Abonnement ${o.nom} - 1 mois` : `${o.nom} : ${o.sous} (${o.inclus.join(", ")})`, qty: 1, unitPrice: o.prix }) })}</div>
             </div>
           );
         })}
