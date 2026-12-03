@@ -6,16 +6,17 @@ import Wheel, { range } from "@/components/Wheel";
 // Calculateur de prix (repris de l'outil Pricing de maderinoprod.com) : chaque bloc ajoute une ligne au devis.
 type Line = { label: string; qty: number; unitPrice: number };
 
+// Abonnements tournage mensuels, sans engagement (grille V2, 40 €/h). h = temps de travail total par mois.
 const OFFRES = [
-  { nom: "Vidéo découverte", sous: "1 vidéo", prix: 199, videos: 1, tournage: 1, nbTournages: 1, call: 0,
-    inclus: ["1 vidéo RS courte (≤ 30 s)", "Tournage 1 h", "Lyon + proche périphérie (15 km) uniquement"],
-    tag: "199 € déduits si le client prend l'offre 2 ou 3 sous 30 jours · hors zone 15 km : pas de vidéo découverte" },
-  { nom: "Offre 1", sous: "2 vidéos", prix: 379, videos: 2, tournage: 2.5, nbTournages: 1, inclus: ["2 vidéos RS courtes", "Tournage 2 h 30", "Call brief 30 min"] },
-  { nom: "Offre 2", sous: "5 vidéos", prix: 699, videos: 5, tournage: 4, nbTournages: 1, inclus: ["5 vidéos RS courtes", "½ journée de tournage (4 h)", "Call brief 30 min"] },
-  { nom: "Offre 3", sous: "10 vidéos", prix: 1390, videos: 10, tournage: 8, nbTournages: 2, inclus: ["10 vidéos RS courtes", "2 × ½ journée de tournage", "Call brief 30 min"] },
+  { nom: "Coup d'œil", sous: "par mois", prix: 490, videos: 4, h: 12,
+    inclus: ["3 h de tournage", "4 Reels montés", "5 posts photo", "1 série de retouches"] },
+  { nom: "Focus", sous: "par mois", prix: 990, videos: 6, h: 24.5,
+    inclus: ["1 rendez-vous stratégie", "4 h de tournage", "6 Reels montés", "10 posts photo", "12 publications rédigées et programmées", "2 séries de retouches", "1 bilan de fin de mois"],
+    tag: "Recommandé" },
+  { nom: "Grand angle", sous: "par mois", prix: 1690, videos: 10, h: 42,
+    inclus: ["1 rendez-vous stratégie", "1 journée de tournage (8 h)", "10 Reels montés", "20 posts photo", "20 publications rédigées et programmées", "8 stories", "2 séries de retouches", "1 bilan de fin de mois"] },
 ];
-const H_CALL = 0.5, H_MONTAGE = 2, H_DEPLACEMENT = 1;
-const hoursOf = (o: (typeof OFFRES)[number]) => (o.call ?? H_CALL) + o.tournage + o.nbTournages * H_DEPLACEMENT + o.videos * H_MONTAGE;
+const hoursOf = (o: (typeof OFFRES)[number]) => o.h;
 const MONTAGES = [
   { nom: "Reel ultra simple", desc: "Coupes, rythme, sous-titres", prix: 20, h: 0.5 },
   { nom: "Reel simple", desc: "Plusieurs plans, habillage, musique", prix: 40, h: 1 },
@@ -35,7 +36,7 @@ const DEFAULTS = {
 };
 type S = typeof DEFAULTS;
 const KEY = "copy-pricing-v1";
-const TABS = [["offres", "Offres tournage"], ["montage", "Reels"], ["podcast", "Podcast"], ["mariage", "Mariage"], ["youtube", "YouTube"], ["tournage", "Tournage à la carte"], ["deplacement", "Déplacement"]] as const;
+const TABS = [["offres", "Abonnements tournage"], ["montage", "Reels"], ["podcast", "Podcast"], ["mariage", "Mariage"], ["youtube", "YouTube"], ["tournage", "Tournage à la carte"], ["deplacement", "Déplacement"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) => void; destination: string }) {
@@ -118,7 +119,7 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
           );
         })}
       </div>
-      <button type="button" className="ghost small" onClick={() => onAdd({ label: "Déduction vidéo découverte déjà réalisée", qty: 1, unitPrice: -199 })}>− Déduire la vidéo découverte (199 €)</button>
+      <div className="muted small">Abonnements sans engagement, préavis de 14 jours, sans frais de démarrage.</div>
 
       </>}
 
