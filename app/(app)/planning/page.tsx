@@ -7,6 +7,8 @@ import FramePicker, { FrameFile } from "@/components/FramePicker";
 import ClientPick from "@/components/ClientPick";
 import { PropValue, Prop, PropType, PROP_TYPES, PROP_ICONS, nextOptionColor } from "@/components/TaskProps";
 import { PUBLIC_URL, deliveryUrl } from "@/lib/site";
+import { ALLOC_PROP, BLOCKS_PROP, DEADLINE_PROP, DEFAULT_OFFS, DEFAULT_STREAM, marginLeft, offsInWeek, projectState, taskDeadline, workWindow, type OffKind, type ProjectState, blocksMinutes, estimateFinish, findSlot, fmtBlocks, freeBlocks, roundQuarter, streamReserve, subsBlocks, taskAlloc, taskBlocks, totalBlocks, workTime, type BlockConfig, type BusyEvent } from "@/lib/blocks";
+import { STREAM_CHOICES, fmtStream } from "@/components/BlockSettingsCard";
 
 type Task = { id: string; title: string; notes: string; status: string; category: string; date: string | null; endDate: string | null; startTime: string; endTime: string; props: string; subtasks?: string; deliveryId?: string; repeat: string; repeatUntil: string | null; repeatSpawned?: boolean };
 
@@ -17,7 +19,7 @@ const VIEWS: View[] = ["today", "month", "days5", "board", "list"];
 const propsOf = (t: Partial<Task>): Record<string, unknown> => { try { return JSON.parse(t.props || "{}"); } catch { return {}; } };
 type Ev = {
   id: string; title: string; start: string; end: string; allDay: boolean; location: string; description?: string;
-  calendar: string; color: string; calId?: string; eventId?: string; editable?: boolean;
+  calendar: string; color: string; calKey?: string; calId?: string; eventId?: string; editable?: boolean;
   link?: string; meet?: string; organizer?: string; attendees?: { name: string; status: string }[];
 };
 type GCal = { id: string; calendarId: string; name: string; color: string; visible: boolean; writable: boolean };
@@ -40,6 +42,14 @@ const LEGACY: Record<string, string> = { Créa: "Créa persos", Client: "Clients
 const COLORS: Record<string, string> = { Persos: "#0f7b6c", Gaming: "#9065b0", Clients: "#2383e2", Admin: "#787774", "Créa persos": "#ff6a00" };
 const DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const CAL_COLORS = ["#1c1a17", "#2383e2", "#e03e3e", "#0f7b6c", "#d9730d", "#9065b0", "#dfab01", "#787774"];
+type OffCheck = {
+  k: string; kind: OffKind | null; next: BlockConfig;
+  moves: { t: Task; date: string | null; start: string; end: string }[];
+  warnings: Task[];
+  projects: { t: Task; d: { plan: string; client: string }; alloc: Record<string, number>; last: string | null; state: ProjectState; left: number }[];
+  blocked: boolean; alternatives: { k: string; kind: OffKind }[];
+};
+const AUTO_PROP = "__auto"; // horaire posé par « Placer » (re-plaçable)
 const SPAN_ROW = 24; // hauteur d'une ligne de barre continue (px)
 const HOUR_START = 7, HOUR_END = 23, HOUR_PX = 44;
 
@@ -79,7 +89,20 @@ function timeLeft(t: Task) {
 }
 
 // Sous-tâches (checklist) et progression
-type Sub = { id: string; title: string; done: boolean; deliveryId?: string };
+type Sub = { id: string; title: string; done: boolean; deliveryId?: string; blocks?: number };
+const newSubId = () => Math.random().toString(36).slice(2, 10);
+
+// Petit réglage de durée en quarts de bloc (− 0,5 +)
+function BlockStepper({ value, onChange, compact }: { value: number; onChange: (v: number) => void; compact?: boolean }) {
+  const set = (v: number) => onChange(roundQuarter(Math.min(20, v)));
+  return (
+    <span className={`blk-step ${compact ? "compact" : ""}`}>
+      <button type="button" className="ghost" aria-label="Un quart de bloc de moins" onClick={() => set(value - 0.25)} disabled={value <= 0}>−</button>
+      <b title={value ? `≈ ${workTime(value)} de travail` : "Sans durée"}>{value ? fmtBlocks(value) : "–"}</b>
+      <button type="button" className="ghost" aria-label="Un quart de bloc de plus" onClick={() => set(value + 0.25)}>+</button>
+    </span>
+  );
+}
 const subsOf = (t: Pick<Task, "subtasks">): Sub[] => { try { return JSON.parse(t.subtasks || "[]"); } catch { return []; } };
 function Progress({ t, small }: { t: Task; small?: boolean }) {
   const subs = subsOf(t);
@@ -147,6 +170,12 @@ export default function Planning() {
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState("");
   const [over, setOver] = useState<string | null>(null);
+  const [blockCfg, setBlockCfg] = useState<BlockConfig | null>(null);
+  const [streamPick, setStreamPick] = useState<{ k: string; x: number; y: number } | null>(null);
+  const [placeMsg, setPlaceMsg] = useState("");
+  const [offCheck, setOffCheck] = useState<OffCheck | null>(null);
+  const [projStates, setProjStates] = useState<Record<string, { state: ProjectState; last: string | null; left: number }>>({});
+  const [dayPlan, setDayPlan] = useState<{ k: string; placed: { t: Task; start: string; end: string }[]; failed: Task[]; skipped: number } | null>(null);
 
   const month = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
   // Vue « 5 jours » : à partir du jour choisi (aujourd'hui par défaut), sans revenir au lundi
@@ -226,6 +255,7 @@ export default function Planning() {
   useEffect(() => {
     loadTasks();
     loadGcals();
+    api<BlockConfig>("blocks").then(setBlockCfg).catch(() => {});
     loadProps();
     // Reprend la dernière vue utilisée sur cet appareil
     try {
@@ -441,6 +471,198 @@ export default function Planning() {
 
   // Occurrences à venir des tâches d'un seul jour, affichées en discret
   const ghostsOn = (k: string) => visible.filter((t) => !multiTask(t) && occurrences(t, k).includes(k));
+
+  // Blocs de 50 min : pris par les tâches du jour (toutes catégories) / dispo entre les événements
+  const blocksOf = (k: string) => {
+    if (!blockCfg) return null;
+    return { free: freeBlocks(k, events, blockCfg), used: usedOn(k) };
+  };
+  // Blocs pris un jour donné par une tâche : sa répartition calée, sinon sa durée étalée sur ses jours
+  const shareOn = (t: Task, k: string) => {
+    const s0 = day(t), e0 = endDay(t);
+    if (!s0) return 0;
+    if (!multiTask(t)) return s0 === k || occurrences(t, k).includes(k) ? totalBlocks(t) : 0;
+    if (k < s0 || k > e0!) return 0;
+    const alloc = taskAlloc(t.props);
+    if (alloc && Object.keys(alloc).every((d) => d >= s0 && d <= e0!)) return Number(alloc[k]) || 0;
+    const days = Math.round((Date.parse(e0!) - Date.parse(s0)) / 864e5) + 1;
+    return roundQuarter(totalBlocks(t) / days);
+  };
+  const usedOn = (k: string, except?: string) => tasks.reduce((n, t) => (t.id === except ? n : n + shareOn(t, k)), 0);
+
+  // ── Placement automatique dans la journée ──
+  // Tâche placée par l'app (re-plaçable) ; une tâche dont tu as choisi l'horaire n'est jamais déplacée
+  const isAuto = (t: Partial<Task>) => propsOf(t)[AUTO_PROP] === true;
+  const withoutAuto = (t: Partial<Task>) => { const p = propsOf(t); delete p[AUTO_PROP]; return JSON.stringify(p); };
+  const minOf = (hm: string) => Math.round(toHours(hm) * 60);
+  const nowMin = (k: string) => (k === today ? new Date().getHours() * 60 + new Date().getMinutes() : 0);
+  const dayEvents = (k: string) => {
+    const a = new Date(k + "T00:00"), b = new Date(a.getTime() + 864e5);
+    return api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`).then((r) => r.events);
+  };
+  // Créneaux des tâches à horaire du jour (+ 10 min de pause après chacune)
+  const timedBusy = (k: string, except: Set<string>): [number, number][] =>
+    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
+      .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; });
+
+  async function planDay(k: string) {
+    if (!blockCfg) return;
+    const rank: Record<string, number> = { doing: 0, todo: 1, waiting: 2 };
+    const cands = tasks
+      .filter((t) => !multiTask(t) && day(t) === k && t.status !== "done" && (!t.startTime || isAuto(t)))
+      .sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
+    const evs = await dayEvents(k);
+    const busy = timedBusy(k, new Set(cands.map((t) => t.id)));
+    const placed: { t: Task; start: string; end: string }[] = [], failed: Task[] = [];
+    let skipped = 0;
+    for (const t of cands) {
+      const min = blocksMinutes(totalBlocks(t));
+      if (!min) { skipped++; continue; }
+      const slot = findSlot(k, min, evs, busy, blockCfg, nowMin(k));
+      if ("error" in slot) { failed.push(t); continue; }
+      placed.push({ t, ...slot });
+      busy.push([minOf(slot.start), minOf(slot.end) + 10]);
+    }
+    setDayPlan({ k, placed, failed, skipped });
+  }
+  async function applyDayPlan() {
+    if (!dayPlan) return;
+    const plan = dayPlan; setDayPlan(null);
+    for (const { t, start, end } of plan.placed)
+      await move(t.id, { startTime: start, endTime: end, props: JSON.stringify({ ...propsOf(t), [AUTO_PROP]: true }) });
+  }
+  const PlanBtn = ({ k }: { k: string }) => blockCfg && k >= today ? (
+    <button className="ghost plan-btn" title="Placer les tâches sans horaire dans les créneaux libres de ce jour" onClick={(e) => { e.stopPropagation(); planDay(k); }}><Clock size={13} /> Placer</button>
+  ) : null;
+  // Stream d'un jour précis : exception enregistrée dans les réglages des blocs
+  function setStreamDay(k: string, minutes: number | null) {
+    if (!blockCfg) return;
+    const st = blockCfg.stream ?? DEFAULT_STREAM;
+    const overrides = { ...st.overrides };
+    if (minutes === null) delete overrides[k]; else overrides[k] = minutes;
+    const next = { ...blockCfg, stream: { ...st, overrides } };
+    setBlockCfg(next);
+    setStreamPick(null);
+    api("blocks", "POST", next).catch(() => {});
+  }
+  // ── Demi-journées off, notes du jour, délais clients ──
+  const offsOf = (c: BlockConfig) => c.offs ?? DEFAULT_OFFS;
+  const saveCfg = (next: BlockConfig) => { setBlockCfg(next); api("blocks", "POST", next).catch(() => {}); };
+  const withOff = (c: BlockConfig, k: string, kind: OffKind | null): BlockConfig => {
+    const days = { ...offsOf(c).days }; if (kind) days[k] = kind; else delete days[k];
+    return { ...c, offs: { ...offsOf(c), days } };
+  };
+  function setDayNote(k: string, text: string) {
+    if (!blockCfg) return;
+    const notes = { ...(offsOf(blockCfg).notes ?? {}) }; if (text.trim()) notes[k] = text.trim(); else delete notes[k];
+    saveCfg({ ...blockCfg, offs: { ...offsOf(blockCfg), notes } });
+  }
+  const longEvs = useRef<{ at: number; evs: BusyEvent[] } | null>(null);
+  async function horizonEvents() {
+    if (longEvs.current && Date.now() - longEvs.current.at < 120000) return longEvs.current.evs;
+    const a = new Date(today + "T00:00"), b = new Date(a.getTime() + 150 * 864e5);
+    const evs = (await api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`)).events;
+    longEvs.current = { at: Date.now(), evs }; return evs;
+  }
+  // Projets calés (délai client) : où en serait la fin avec ces réglages ? Les blocs passés sont considérés faits.
+  function replanProjects(c: BlockConfig, evs: BusyEvent[], only?: string) {
+    return tasks.filter((t) => t.status !== "done" && taskDeadline(t.props) && taskAlloc(t.props))
+      .filter((t) => !only || Object.keys(taskAlloc(t.props)!).some((d) => d >= only))
+      .map((t) => {
+        const d = taskDeadline(t.props)!, alloc = taskAlloc(t.props)!;
+        const past = Object.fromEntries(Object.entries(alloc).filter(([k]) => k < today));
+        const rest = Object.entries(alloc).filter(([k]) => k >= today).reduce((n, [, v]) => n + Number(v), 0);
+        if (rest <= 0) return { t, d, alloc, last: d.plan, state: "ok" as ProjectState, left: marginLeft(d.plan, d.client, c) };
+        const est = estimateFinish({ total: rest, start: day(t)! > today ? day(t)! : today, events: evs, cfg: c, usedOn: (k) => usedOn(k, t.id), share: d.share, margin: 0, horizon: 150 });
+        const last = est.complete ? est.last : null;
+        return { t, d, alloc: { ...past, ...est.alloc }, last, state: projectState(last, d), left: last ? marginLeft(last, d.client, c) : 0 };
+      });
+  }
+  // Ce que poser (ou retirer) un off change, avant de valider
+  function checkOff(k: string, kind: OffKind | null, evs: BusyEvent[]): OffCheck {
+    const next = withOff(blockCfg!, k, kind);
+    const w = workWindow(k, next);
+    const dayTasks = tasks.filter((t) => !multiTask(t) && day(t) === k && t.status !== "done" && t.startTime);
+    const outside = (t: Task) => !w.on || t.startTime < w.start || (t.endTime || addMinutes(t.startTime, 60)) > w.end;
+    const warnings = dayTasks.filter((t) => !isAuto(t) && outside(t));
+    const autos = dayTasks.filter((t) => isAuto(t) && outside(t));
+    const moves: OffCheck["moves"] = [];
+    const busyOf = (dk: string) => timedBusy(dk, new Set(autos.map((t) => t.id)));
+    const extra: Record<string, [number, number][]> = {};
+    for (const t of autos) {
+      const min = blocksMinutes(totalBlocks(t)) || minOf(t.endTime || addMinutes(t.startTime, 60)) - minOf(t.startTime);
+      let dk = k, hit: { start: string; end: string } | null = null;
+      for (let i = 0; i < 14 && !hit; i++, dk = isoDay(addDays(new Date(dk + "T12:00"), 1))) {
+        const s = findSlot(dk, min, evs.filter((e) => e.start.slice(0, 10) <= dk && e.end.slice(0, 10) >= dk), [...busyOf(dk), ...(extra[dk] ?? [])], next, nowMin(dk));
+        if (!("error" in s)) hit = s; else if (i === 13) break;
+        if (hit) break;
+      }
+      if (hit) { (extra[dk] ??= []).push([minOf(hit.start), minOf(hit.end) + 10]); moves.push({ t, date: dk, ...hit }); }
+      else moves.push({ t, date: null, start: "", end: "" });
+    }
+    const projects = replanProjects(next, evs, k).filter((p) => p.state !== "ok" || JSON.stringify(p.alloc) !== JSON.stringify(taskAlloc(p.t.props)));
+    return { k, kind, next, moves, warnings, projects, blocked: projects.some((p) => p.state === "retard"), alternatives: [] };
+  }
+  async function askOff(k: string, kind: OffKind | null) {
+    if (!blockCfg) return;
+    setStreamPick(null);
+    if (!kind) { saveCfg(withOff(blockCfg, k, null)); return; }
+    const evs = await horizonEvents();
+    const res = checkOff(k, kind, evs);
+    if (res.blocked) { // autres demi-journées de la même semaine qui ne cassent aucun délai
+      const mon = addDays(new Date(k + "T12:00"), -((new Date(k + "T12:00").getDay() + 6) % 7));
+      for (let i = 0; i < 7 && res.alternatives.length < 4; i++) {
+        const dk = isoDay(addDays(mon, i));
+        if (dk < today || dk === k || offsOf(blockCfg).days[dk] || !workWindow(dk, blockCfg).on) continue;
+        for (const kd of ["am", "pm"] as OffKind[]) if (!checkOff(dk, kd, evs).blocked) res.alternatives.push({ k: dk, kind: kd });
+      }
+    }
+    setOffCheck(res);
+  }
+  async function applyOff() {
+    if (!offCheck) return;
+    const c = offCheck; setOffCheck(null);
+    saveCfg(c.next);
+    for (const m of c.moves) if (m.date) await move(m.t.id, { date: m.date, startTime: m.start, endTime: m.end });
+    for (const p of c.projects) {
+      const ks = Object.keys(p.alloc).sort();
+      if (!ks.length) continue;
+      await move(p.t.id, { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null, props: JSON.stringify({ ...propsOf(p.t), [ALLOC_PROP]: p.alloc }) });
+    }
+  }
+  // État des projets calés, recalculé quand les tâches ou les réglages changent
+  useEffect(() => {
+    if (!blockCfg || !tasks.some((t) => taskDeadline(t.props))) { setProjStates({}); return; }
+    const id = setTimeout(() => {
+      horizonEvents().then((evs) => setProjStates(Object.fromEntries(replanProjects(blockCfg, evs).map((p) => [p.t.id, { state: p.state, last: p.last, left: p.left }])))).catch(() => {});
+    }, 800);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockCfg, tasks]);
+  const OFF_LABEL: Record<OffKind, string> = { am: "Matin off", pm: "Après-midi off", day: "Journée off" };
+  const DayNote = ({ k }: { k: string }) => {
+    const n = blockCfg?.offs?.notes?.[k], o = blockCfg?.offs?.days[k];
+    if (!n && !o) return null;
+    return <div className="day-note" title={n}>{o && <b>{OFF_LABEL[o]}</b>}{o && n ? " · " : ""}{n}</div>;
+  };
+  const OffWeek = () => {
+    if (!blockCfg || view === "month") return null;
+    const k = isoDay(cursor), n = offsInWeek(k, blockCfg), target = offsOf(blockCfg).target;
+    if (!target) return null;
+    return <span className={`off-week ${n < target ? "todo" : ""}`} title="Demi-journées off posées cette semaine (clic sur le compteur d'un jour pour en poser)">Off : {n}/{target} cette semaine</span>;
+  };
+
+  const BlkBadge = ({ k }: { k: string }) => {
+    const b = blocksOf(k);
+    if (!b || !blockCfg) return null;
+    const st = streamReserve(k, events, blockCfg);
+    const open = (e: React.MouseEvent) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setStreamPick({ k, x: Math.min(r.left, window.innerWidth - 230), y: r.bottom + 4 }); };
+    if (!b.free && !b.used) return <span className={`blk-badge dim ${st.source === "exception" || blockCfg.offs?.days[k] ? "exc" : ""}`} title="Pas de bloc ce jour · clic : off, note, stream" onClick={open} role="button">0/0</span>;
+    const cls = b.used > b.free ? "over" : b.used === b.free ? "full" : "";
+    const tip = b.used > b.free ? `Journée surchargée : ${fmtBlocks(b.used)} blocs de tâches pour ${b.free} dispo` : `${fmtBlocks(b.used)} bloc${b.used > 1 ? "s" : ""} de tâches sur ${b.free} dispo (50 min + 10 min de pause)`;
+    const streamTip = st.source === "agenda" ? " · stream calé dans l'agenda" : st.minutes ? ` · ${fmtStream(st.minutes)} de stream réservées` : "";
+    return <span className={`blk-badge ${cls} ${st.source === "exception" ? "exc" : ""}`} title={`${tip}${streamTip} · clic : stream de ce jour`} onClick={open} role="button">{fmtBlocks(b.used)}/{b.free}</span>;
+  };
 
   // Tâche Clients terminée : demander quelle(s) vidéo(s) Frame.io correspondent
   const [linking, setLinking] = useState<Task | null>(null);
@@ -694,7 +916,7 @@ export default function Planning() {
 
       {view !== "board" && view !== "list" && view !== "today" && (
         <div className="pl-nav">
-          <strong style={{ textTransform: view === "month" ? "capitalize" : "none" }}>{title}</strong>
+          <strong style={{ textTransform: view === "month" ? "capitalize" : "none" }}>{title}</strong> <OffWeek />
           <div className="pl-step">
             <button className="ghost" aria-label="Précédent" onClick={() => shift(-1)}><ChevronLeft size={18} /></button>
             <button className="ghost pl-now" onClick={() => setCursor(new Date())}>Aujourd&apos;hui</button>
@@ -725,8 +947,9 @@ export default function Planning() {
                       onClick={() => newTask(k)}
                       {...dropProps(k)}
                     >
-                      <span className="num">{d.getDate()}</span><BlockBtn k={k} />
+                      <span className="num">{d.getDate()}</span> <BlkBadge k={k} /><BlockBtn k={k} />
                       <div style={{ height: depth[ci] * SPAN_ROW }} />
+                      <DayNote k={k} />
                       {k === today && lateTasks.filter((t) => !multiTask(t) || !onDay(t, k)).map((t) => <TaskChip key={`late-${t.id}`} t={t} late />)}
                       {evs.map((e) => <EventChip key={e.id} e={e} />)}
                       {onCal.filter((t) => !multiTask(t) && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
@@ -753,7 +976,8 @@ export default function Planning() {
               <div className="wk-gutter" />
               {days.map((d) => (
                 <div key={+d} className={`wk-head ${isoDay(d) === today ? "today" : ""} ${blockedDays.includes(isoDay(d)) ? "rdv-blocked" : ""}`}>
-                  {DAYS[(d.getDay() + 6) % 7]} <span className="num">{d.getDate()}</span> <BlockBtn k={isoDay(d)} />
+                  {DAYS[(d.getDay() + 6) % 7]} <span className="num">{d.getDate()}</span> <BlkBadge k={isoDay(d)} /> <PlanBtn k={isoDay(d)} /> <BlockBtn k={isoDay(d)} />
+                  <DayNote k={isoDay(d)} />
                 </div>
               ))}
             </div>
@@ -832,7 +1056,7 @@ export default function Planning() {
                       return (
                         <div key={`t-${t.id}`} className={`wk-event task-event movable ${t.status} ${timeOver(t) ? "late-now" : ""} ${drag?.id === t.id ? "dragging" : ""}`} style={{ top, height, ...catStyle(t) }}
                           onPointerDown={(x) => blockDown(x, { id: t.id, k, s: Math.round(s0 * 60), dur: Math.round((e0 - s0) * 60), label: t.title, color: catColor(t) },
-                            (nk, ns) => move(t.id, { date: nk, startTime: fmtHM(ns), ...(t.endTime ? { endTime: fmtHM(ns + Math.round((e0 - s0) * 60)) } : {}) }))}
+                            (nk, ns) => move(t.id, { date: nk, startTime: fmtHM(ns), ...(t.endTime ? { endTime: fmtHM(ns + Math.round((e0 - s0) * 60)) } : {}), ...(isAuto(t) ? { props: withoutAuto(t) } : {}) }))}
                           onClick={(x) => { x.stopPropagation(); if (!dragMoved.current) setViewing(t); }} title={t.title}>
                           <span className="st" onClick={(x) => { x.stopPropagation(); move(t.id, { status: NEXT_STATUS[t.status] ?? "todo" }); }}>
                             {t.status === "done" && <Check size={9} strokeWidth={3.5} />}
@@ -916,7 +1140,7 @@ export default function Planning() {
           <div className="today-split">
           {/* Gauche : journée heure par heure (agendas + tâches avec horaire) */}
           <section className="day-plan" ref={(el) => { if (el && !el.dataset.scrolled) { el.dataset.scrolled = "1"; const now = el.querySelector<HTMLElement>(".day-plan-now"); if (now) el.scrollTop = Math.max(0, now.offsetTop - 80); } }}>
-            <div className="day-plan-h"><b>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b></div>
+            <div className="day-plan-h"><b>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b> <BlkBadge k={today} /> <PlanBtn k={today} /><DayNote k={today} /></div>
             {(() => {
               const evs = events.filter((e) => !e.allDay && isoDay(new Date(e.start)) === today);
               const allDay = events.filter((e) => e.allDay && eventDays(e).includes(today));
@@ -1073,6 +1297,90 @@ export default function Planning() {
         );
       })()}
 
+      {offCheck && (
+        <div className="overlay" onClick={() => setOffCheck(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0 }}>{offCheck.kind ? OFF_LABEL[offCheck.kind] : "Journée normale"} · {new Date(offCheck.k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
+            {!offCheck.moves.length && !offCheck.warnings.length && !offCheck.projects.length && <p className="muted">Rien n&apos;est touché, tu peux poser ton off tranquille.</p>}
+            {offCheck.moves.length > 0 && (<div className="plan-list"><span className="muted small">Tâches placées par l&apos;app, déplacées :</span>
+              {offCheck.moves.map((m) => <div key={m.t.id} className="plan-row"><b>{m.date ? `${m.date === offCheck.k ? "" : new Date(m.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }) + " "}${m.start}` : "—"}</b><span>{m.t.title}</span><span className="muted small">{m.date ? "" : "pas de place : reste à son heure"}</span></div>)}
+            </div>)}
+            {offCheck.warnings.length > 0 && <p className="small" style={{ color: "var(--warn, #c77a1a)" }}>Dans ton off, horaire choisi par toi (pas déplacé) : {offCheck.warnings.map((t) => `${t.title} à ${t.startTime}`).join(", ")}. Déplace-{offCheck.warnings.length > 1 ? "les" : "la"} si besoin.</p>}
+            {offCheck.projects.map((p) => (
+              <p key={p.t.id} className={`small proj-${p.state}`}>
+                {p.state === "retard" ? "🔴" : p.state === "marge" ? "🟠" : "🟢"} <b>{p.t.title}</b> : {p.last ? `fini le ${new Date(p.last + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })}` : "ne rentre plus"}
+                {p.state === "retard" ? ` — rate le délai client (${new Date(p.d.client + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })})` : p.state === "marge" ? ` — tu entames ta marge, il reste ${p.left} jour${p.left > 1 ? "s" : ""} de sécurité` : " — dans les temps, recalé"}
+              </p>
+            ))}
+            {offCheck.blocked && (
+              <>
+                <p className="neg small">Ce off fait rater un délai client : je ne le pose pas.</p>
+                {offCheck.alternatives.length > 0 ? (
+                  <div className="row">{offCheck.alternatives.map((a) => <button key={a.k + a.kind} onClick={() => askOff(a.k, a.kind)}>{OFF_LABEL[a.kind]} {new Date(a.k + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })}</button>)}</div>
+                ) : <p className="muted small">Aucune autre demi-journée de la semaine ne passe sans casser un délai.</p>}
+              </>
+            )}
+            <div className="row">
+              {!offCheck.blocked && <button className="primary" onClick={applyOff}><Check size={16} /> Valider</button>}
+              <button onClick={() => setOffCheck(null)}>Annuler</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dayPlan && (
+        <div className="overlay" onClick={() => setDayPlan(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0 }}>Placer le {new Date(dayPlan.k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
+            {!dayPlan.placed.length && !dayPlan.failed.length && <p className="muted">Aucune tâche sans horaire à placer ce jour-là.</p>}
+            {dayPlan.placed.length > 0 && (
+              <div className="plan-list">
+                {dayPlan.placed.map(({ t, start, end }) => (
+                  <div key={t.id} className="plan-row"><b>{start} – {end}</b><span>{t.title}</span><span className="muted small">{fmtBlocks(totalBlocks(t))} bloc{totalBlocks(t) > 1 ? "s" : ""}</span></div>
+                ))}
+              </div>
+            )}
+            {dayPlan.failed.length > 0 && <p className="neg small">Ne rentre{dayPlan.failed.length > 1 ? "nt" : ""} pas ce jour-là : {dayPlan.failed.map((t) => t.title).join(", ")}. Déplace-{dayPlan.failed.length > 1 ? "les" : "la"} à un autre jour ou réduis la durée.</p>}
+            {dayPlan.skipped > 0 && <p className="muted small">{dayPlan.skipped} tâche{dayPlan.skipped > 1 ? "s" : ""} à 0 bloc laissée{dayPlan.skipped > 1 ? "s" : ""} sans horaire.</p>}
+            <p className="muted small">Les tâches dont tu as choisi l&apos;horaire ne bougent pas. Tu pourras glisser les autres où tu veux ensuite.</p>
+            <div className="row">
+              {dayPlan.placed.length > 0 && <button className="primary" onClick={applyDayPlan}><Check size={16} /> Valider</button>}
+              <button onClick={() => setDayPlan(null)}>Annuler</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {streamPick && blockCfg && (() => {
+        const k = streamPick.k;
+        const st = blockCfg.stream ?? DEFAULT_STREAM;
+        const wd = (new Date(k + "T12:00").getDay() + 6) % 7;
+        const cur = streamReserve(k, events, blockCfg);
+        return (
+          <>
+            <div className="stream-scrim" onClick={() => setStreamPick(null)} />
+            <div className="stream-pop" style={{ left: Math.max(8, streamPick.x), top: streamPick.y }}>
+              <b>{new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b>
+              {(() => { const o = offsOf(blockCfg).days[k]; return (
+                <>
+                  <span className="muted small">Journée</span>
+                  <button className={!o ? "on" : ""} onClick={() => askOff(k, null)}>Journée normale</button>
+                  {(["am", "pm", "day"] as OffKind[]).map((kd) => <button key={kd} className={o === kd ? "on" : ""} onClick={() => askOff(k, kd)}>{OFF_LABEL[kd]}</button>)}
+                  <span className="muted small">Note du jour</span>
+                  <textarea rows={2} placeholder="ex. balade avec ma femme ?" defaultValue={offsOf(blockCfg).notes?.[k] ?? ""} onBlur={(e) => setDayNote(k, e.target.value)} />
+                  <span className="muted small">Stream</span>
+                </>
+              ); })()}
+              {cur.source === "agenda" && <p className="muted small">Un live est calé dans l&apos;agenda ce jour-là : c&apos;est lui qui compte.</p>}
+              <button className={!(k in st.overrides) ? "on" : ""} onClick={() => setStreamDay(k, null)}>Habituel ({fmtStream(st.days[wd])})</button>
+              {STREAM_CHOICES.map((m) => (
+                <button key={m} className={st.overrides[k] === m ? "on" : ""} onClick={() => setStreamDay(k, m)}>{m ? `Stream ${fmtStream(m)}` : "Pas de stream ce jour"}</button>
+              ))}
+            </div>
+          </>
+        );
+      })()}
+
       {edit && (
         <div className="overlay" onClick={() => setEdit(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -1092,6 +1400,19 @@ export default function Planning() {
                   <input id="task-has-time" type="checkbox" checked={!!edit.startTime} onChange={(e) => setEdit({ ...edit, startTime: e.target.checked ? "09:00" : "", endTime: e.target.checked ? "10:00" : "" })} /> Horaire
                 </label>
               )}
+              {edit.date && !edit.endDate && blockCfg && (
+                <button type="button" className="ghost small" title="Premier créneau libre de ce jour, selon la durée de la tâche"
+                  onClick={async () => {
+                    const k = edit.date!.slice(0, 10);
+                    const min = blocksMinutes(totalBlocks(edit));
+                    if (!min) { setPlaceMsg("Donne une durée à la tâche pour la placer."); return; }
+                    const slot = findSlot(k, min, await dayEvents(k), timedBusy(k, new Set(edit.id ? [edit.id] : [])), blockCfg, nowMin(k));
+                    if ("error" in slot) { setPlaceMsg(slot.error); return; }
+                    setPlaceMsg("");
+                    setEdit({ ...edit, startTime: slot.start, endTime: slot.end, props: JSON.stringify({ ...propsOf(edit), [AUTO_PROP]: true }) });
+                  }}><Clock size={13} /> Placer dans ma journée</button>
+              )}
+              {placeMsg && <span className="neg small">{placeMsg}</span>}
               {edit.date && (
                 <label className="check">
                   <input id="task-has-repeat" type="checkbox" checked={!!edit.repeat} onChange={(e) => setEdit({ ...edit, repeat: e.target.checked ? "weekly" : "", repeatUntil: e.target.checked ? edit.repeatUntil : null })} /> Répéter
@@ -1104,8 +1425,8 @@ export default function Planning() {
                 {edit.endDate && <label>Fin<input id="task-end" type="date" value={edit.endDate ?? ""} min={edit.date ?? undefined} onChange={(e) => setEdit({ ...edit, endDate: e.target.value || null })} /></label>}
                 {!edit.endDate && edit.startTime && (
                   <>
-                    <label>De<input id="task-start-time" type="time" value={edit.startTime} onChange={(e) => setEdit({ ...edit, startTime: e.target.value, endTime: edit.endTime && edit.endTime <= e.target.value ? addMinutes(e.target.value, 60) : edit.endTime })} /></label>
-                    <label>À<input id="task-end-time" type="time" value={edit.endTime ?? ""} onChange={(e) => setEdit({ ...edit, endTime: e.target.value })} /></label>
+                    <label>De<input id="task-start-time" type="time" value={edit.startTime} onChange={(e) => setEdit({ ...edit, props: withoutAuto(edit), startTime: e.target.value, endTime: edit.endTime && edit.endTime <= e.target.value ? addMinutes(e.target.value, 60) : edit.endTime })} /></label>
+                    <label>À<input id="task-end-time" type="time" value={edit.endTime ?? ""} onChange={(e) => setEdit({ ...edit, props: withoutAuto(edit), endTime: e.target.value })} /></label>
                   </>
                 )}
               </div>
@@ -1132,6 +1453,67 @@ export default function Planning() {
                 </select>
               </label>
             </div>
+            {(() => {
+              const subs = subsOf(edit);
+              const setSubs = (next: Sub[]) => setEdit({ ...edit, subtasks: JSON.stringify(next) });
+              const fromSubs = subsBlocks(subs);
+              const n = taskBlocks(edit.props);
+              const setN = (v: number) => setEdit({ ...edit, props: JSON.stringify({ ...propsOf(edit), [BLOCKS_PROP]: roundQuarter(Math.min(20, v)) }) });
+              const addSubs = (text: string) => {
+                const titles = text.split("\n").map((x) => x.trim()).filter(Boolean);
+                if (titles.length) setSubs([...subs, ...titles.map((title) => ({ id: newSubId(), title, done: false }))]);
+              };
+              return (
+                <>
+                  <div className="blk-field">
+                    <span className="muted">Durée</span>
+                    {fromSubs > 0 ? (
+                      <><b>{fmtBlocks(fromSubs)} bloc{fromSubs > 1 ? "s" : ""}</b><span className="muted small">≈ {workTime(fromSubs)} de travail · total des sous-tâches</span></>
+                    ) : (
+                      <>
+                        <BlockStepper value={n} onChange={setN} />
+                        <span className="muted small">{n ? `≈ ${workTime(n)} de travail` : "ne compte pas"}</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="edit-subs">
+                    <span className="muted">Sous-tâches</span>
+                    {subs.map((s, i) => (
+                      <div key={s.id} className="edit-sub">
+                        <input value={s.title} placeholder="Sous-tâche" onChange={(e) => setSubs(subs.map((x) => (x.id === s.id ? { ...x, title: e.target.value } : x)))} />
+                        <BlockStepper compact value={Number(s.blocks) || 0} onChange={(v) => setSubs(subs.map((x) => (x.id === s.id ? { ...x, blocks: v } : x)))} />
+                        <button type="button" className="ghost" title="Monter" disabled={i === 0} onClick={() => { const c = [...subs]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; setSubs(c); }}><ArrowUp size={13} /></button>
+                        <button type="button" className="ghost" title="Supprimer" onClick={() => setSubs(subs.filter((x) => x.id !== s.id))}><X size={13} /></button>
+                      </div>
+                    ))}
+                    <div className="edit-sub add">
+                      <Plus size={14} />
+                      <input
+                        placeholder="Ajouter une sous-tâche… (Entrée)"
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSubs(e.currentTarget.value); e.currentTarget.value = ""; } }}
+                        onPaste={(e) => { const txt = e.clipboardData.getData("text"); if (txt.includes("\n")) { e.preventDefault(); addSubs(txt); } }}
+                      />
+                    </div>
+                  </div>
+                  {edit.id && projStates[edit.id] && taskDeadline(edit.props) && (() => { const s = projStates[edit.id!], d = taskDeadline(edit.props)!; const f = (x: string) => new Date(x + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); return (
+                    <p className={`small proj-${s.state}`}>{s.state === "retard" ? "🔴 Délai client dépassé" : s.state === "marge" ? `🟠 Marge entamée : il reste ${s.left} jour${s.left > 1 ? "s" : ""} de sécurité` : "🟢 Dans les temps"} · fin prévue {f(d.plan)} · client {f(d.client)}{s.last && s.last !== d.plan ? ` · fin réelle estimée ${f(s.last)}` : ""}</p>
+                  ); })()}
+                  {blockCfg && (fromSubs || n) > 0 && (
+                    <FinishEstimator
+                      total={fromSubs || n}
+                      start={edit.date?.slice(0, 10) || today}
+                      cfg={blockCfg}
+                      usedOn={(k) => usedOn(k, edit.id)}
+                      onApply={(est) => setEdit({
+                        ...edit,
+                        date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: "", endTime: "",
+                        props: JSON.stringify({ ...propsOf(edit), [ALLOC_PROP]: est.alloc, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
+                      })}
+                    />
+                  )}
+                </>
+              );
+            })()}
             {props.length > 0 && (
               <div className="prop-grid">
                 {props.map((p) => (
@@ -1587,7 +1969,7 @@ function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onS
     // Plusieurs lignes collées d'un coup = plusieurs sous-tâches
     const titles = text.split("\n").map((x) => x.trim()).filter(Boolean);
     if (!titles.length) return;
-    onSubs([...subs, ...titles.map((title) => ({ id: Math.random().toString(36).slice(2, 10), title, done: false }))]);
+    onSubs([...subs, ...titles.map((title) => ({ id: newSubId(), title, done: false }))]);
     setNewSub("");
   };
   const longDay = (iso: string) => new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -1638,6 +2020,7 @@ function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onS
             <div key={s.id} className={`tv-sub ${s.done ? "done" : ""}`}>
               <input type="checkbox" checked={s.done} onChange={() => onSubs(subs.map((x) => x.id === s.id ? { ...x, done: !x.done } : x))} />
               <input className="tv-sub-title" value={s.title} onChange={(e) => onSubs(subs.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x))} />
+              <BlockStepper compact value={Number(s.blocks) || 0} onChange={(v) => onSubs(subs.map((x) => (x.id === s.id ? { ...x, blocks: v } : x)))} />
               {t.category === "Clients" && <button className={`ghost ${s.deliveryId ? "sub-linked" : ""}`} title={s.deliveryId ? "Livraison liée · ajouter une vidéo Frame" : "Lier une vidéo Frame à cette sous-tâche"} onClick={() => onLinkVideos(s)}><Clapperboard size={13} /></button>}
               {s.deliveryId && <a className="ghost sub-linked" title="Voir la livraison liée" href="/livraisons"><ExternalLink size={13} /></a>}
               <button className="ghost" title="Monter" disabled={i === 0} onClick={() => { const c = [...subs]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; onSubs(c); }}><ArrowUp size={13} /></button>
@@ -1764,5 +2147,55 @@ function LinkVideos({ task, sub, onClose, onLinked }: { task: Task; sub?: Sub | 
       <p className="muted small">Choisis la ou les vidéos exportées, ou ferme pour passer. Pour une nouvelle livraison, plusieurs vidéos = des vidéos différentes (modifiable dans Livraisons).</p>
       {error && <p className="neg small">{error}</p>}
     </FramePicker>
+  );
+}
+
+// Fin estimée d'une tâche : remplit les blocs libres jour après jour, avec une marge pour le client
+function FinishEstimator({ total, start, cfg, usedOn, onApply }: {
+  total: number; start: string; cfg: BlockConfig; usedOn: (k: string) => number;
+  onApply: (est: { alloc: Record<string, number>; first: string; last: string; client: string; share: number }) => void;
+}) {
+  const [from, setFrom] = useState(start);
+  const [share, setShare] = useState(1);
+  const [margin, setMargin] = useState(2);
+  const [evs, setEvs] = useState<BusyEvent[] | null>(null);
+  useEffect(() => {
+    const a = new Date(from + "T00:00"), b = new Date(a.getTime() + 180 * 864e5);
+    setEvs(null);
+    api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`).then((r) => setEvs(r.events)).catch(() => setEvs([]));
+  }, [from]);
+  const long = (k: string) => new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const est = evs && estimateFinish({ total, start: from, events: evs, cfg, usedOn, share, margin });
+  return (
+    <div className="estimate">
+      <div className="estimate-h"><CalendarCheck size={15} /> <b>Estimer la fin</b> <span className="muted small">{fmtBlocks(total)} bloc{total > 1 ? "s" : ""} à placer</span></div>
+      <div className="estimate-opts">
+        <label>À partir du <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label>Temps libre consacré
+          <select value={share} onChange={(e) => setShare(Number(e.target.value))}>
+            {[1, 0.75, 0.5, 0.25].map((v) => <option key={v} value={v}>{v * 100} %</option>)}
+          </select>
+        </label>
+        <label>Marge client
+          <select value={margin} onChange={(e) => setMargin(Number(e.target.value))}>
+            {[0, 1, 2, 3, 5].map((v) => <option key={v} value={v}>{v ? `+${v} jour${v > 1 ? "s" : ""}` : "aucune"}</option>)}
+          </select>
+        </label>
+      </div>
+      {!est ? <p className="muted small">Calcul avec tes agendas…</p> : !est.complete || !est.last ? (
+        <p className="neg small">Pas assez de blocs libres sur les 6 prochains mois avec ces réglages.</p>
+      ) : (
+        <>
+          <p className="estimate-res">
+            Fini le <b>{long(est.last)}</b> <span className="muted small">({est.workDays} jour{est.workDays > 1 ? "s" : ""} de travail)</span><br />
+            À annoncer au client : <b className="accent">{long(est.client!)}</b>
+          </p>
+          <div className="row">
+            <button type="button" onClick={() => onApply({ alloc: est.alloc, first: est.first!, last: est.last!, client: est.client!, share })}><Calendar size={15} /> Caler sur le planning</button>
+            <span className="muted small">{Object.entries(est.alloc).slice(0, 6).map(([k, v]) => `${new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })} : ${fmtBlocks(v)}`).join(" · ")}{est.workDays > 6 ? " …" : ""}</span>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { Lock, Radio, Bell, BellOff, CheckCircle2, Mail, Send, Smartphone, Share
 import { parseSignature, signatureHtml, type Signature } from "@/lib/signatureHtml";
 import { api } from "@/lib/api";
 import BookingSettings from "@/components/BookingSettings";
+import BlockSettingsCard from "@/components/BlockSettingsCard";
 import { MiniLoader } from "@/components/LivLoader";
 
 type Settings = { pushEnabled: boolean; emailEnabled: boolean; emailTo: string; digestHour: number; eventReminder: number; lateAlert: boolean; liveCalendar: string; liveDays: number; liveCategory: string; blockCalendar: string; mailAccount: string; sendAs: string; signature: string };
@@ -164,6 +165,8 @@ export default function Reglages() {
           </select>
         </label>
       </section>
+
+      <BlockSettingsCard />
 
       <BookingSettings calendars={info.writableCalendars} />
 

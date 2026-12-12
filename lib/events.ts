@@ -5,7 +5,7 @@ import { gapi } from "@/lib/google";
 
 export type Event = {
   id: string; title: string; start: string; end: string; allDay: boolean; location: string; description?: string;
-  calendar: string; color: string;
+  calendar: string; color: string; calKey?: string; // id de l'agenda (Calendar ou GoogleCal)
   // Renseignés pour les événements Google modifiables depuis l'app
   calId?: string; eventId?: string; editable?: boolean;
   link?: string; meet?: string; organizer?: string; attendees?: { name: string; status: string }[];
@@ -52,6 +52,7 @@ export async function getEvents(from: Date, to: Date, fresh = false) {
           allDay: !!start.isDate,
           location: e.location || "",
           calendar: cal.name,
+          calKey: cal.id,
           color: cal.color,
         });
       single.forEach((e: any) => push(e.uid, e, e.startDate, e.endDate));
@@ -86,6 +87,7 @@ export async function getEvents(from: Date, to: Date, fresh = false) {
             location: e.location || "",
             description: e.description || "",
             calendar: cal.name,
+            calKey: cal.id,
             color: cal.color,
             calId: cal.id,
             eventId: e.id,

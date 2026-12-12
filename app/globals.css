@@ -2570,3 +2570,105 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .liv-card .liv-open button { font-size: 14px; white-space: nowrap; }
 .liv-card .liv-open .field-line { font-size: 13px; color: var(--muted); }
 .liv-card .liv-open .liv-actions { gap: 8px; }
+
+/* ── Correctifs de débordement (textes qui sortaient des cartes) ── */
+/* Mots très longs (mails, identifiants, noms de société) : coupés plutôt que de sortir de la carte */
+.card, .stat, .settings-card, .modal { overflow-wrap: anywhere; }
+.stats > .stat { min-width: 0; }
+/* Montants : jamais coupés au milieu, taille qui s'adapte à la largeur */
+.stat .v { white-space: nowrap; overflow-wrap: normal; font-size: clamp(24px, 2.3vw, 34px); }
+
+@media (max-width: 760px) {
+  /* Les cartes en ligne (devis…) ne sont pas des barres d'outils : elles reviennent à la ligne */
+  .content > .row.card { flex-wrap: wrap; overflow-x: visible; margin-left: 0; margin-right: 0; padding: 12px; }
+  .content > .row.card > * { flex-shrink: 1; min-width: 0; }
+  .content > .row.card > span[style*="flex: 1"] { display: inline; flex-basis: 100% !important; }
+
+  /* Chiffres clés : 2 colonnes qui tiennent dans l'écran, montants à taille mobile */
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { padding: 14px !important; }
+  .stat .v { font-size: clamp(18px, 6vw, 24px); }
+
+  /* Planning : le mois et les flèches passent à la ligne au lieu de déborder */
+  .pl-nav { flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  /* Cases du mois trop étroites : on masque le compteur de sous-tâches dans la pastille */
+  .cal .chip .progress, .cal-month .chip .progress { display: none; }
+}
+
+/* Champs de réglages : une option longue (nom d'agenda + mail) ne pousse plus la carte hors de l'écran */
+.field-line { grid-template-columns: minmax(0, 1fr); }
+.field-line select { min-width: 0; text-overflow: ellipsis; }
+
+/* ── Badge « Powered by Netlify » en bas à droite : on dégage ce coin ── */
+/* Zoom des espaces inspi : en bas à gauche */
+.board-zoom { right: auto; left: max(16px, env(safe-area-inset-left)); }
+/* Boutons du bas des fenêtres (Enregistrer, Annuler…) : alignés à gauche, l'action principale en premier */
+.modal > .row:last-child, .modal .modal-actions { justify-content: flex-start !important; }
+.modal > .row:last-child > span[style*="flex: 1"], .modal .modal-actions > span[style*="flex: 1"] { order: 99; }
+.modal > .row:last-child > .primary, .modal .modal-actions > .primary { order: -1; }
+/* Sur téléphone, le zoom passe en colonne pour rester loin du badge */
+@media (max-width: 760px) { .board-zoom { flex-direction: column; gap: 4px; } }
+
+/* ── Blocs de travail (Réglages + Planning) ── */
+.blk-days, .blk-cals { display: grid; gap: 4px; }
+.blk-day { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.blk-day:last-child { border-bottom: none; }
+.blk-day.off b { color: var(--muted); }
+.blk-hours { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.blk-hours input[type="time"] { width: auto; min-width: 0; padding: 6px 8px; }
+.blk-max { min-width: 80px; }
+.blk-sub { margin: 16px 0 0; font-size: 15px; }
+.blk-switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.blk-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.blk-knob { position: relative; flex: none; width: 36px; height: 20px; border-radius: 999px; background: rgba(127, 127, 127, .35); transition: background .15s; }
+.blk-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s; }
+.blk-switch input:checked + .blk-knob { background: var(--accent); }
+.blk-switch input:checked + .blk-knob::after { transform: translateX(16px); }
+.blk-switch input:focus-visible + .blk-knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+.blk-cal { padding: 8px 0; }
+.blk-cal i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.blk-cal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Compteur du jour dans le Planning : blocs pris / blocs dispo */
+.blk-badge { display: inline-flex; align-items: center; padding: 0 6px; height: 18px; border-radius: 999px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: rgba(127, 127, 127, .16); color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.blk-badge.full { background: rgba(255, 106, 0, .16); color: var(--accent); }
+.blk-badge.over { background: rgba(224, 62, 62, .18); color: #e03e3e; }
+.blk-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.blk-field button { padding: 4px 12px; }
+@media (max-width: 760px) { .cal .day .blk-badge { height: 14px; padding: 0 4px; font-size: 9px; } }
+.blk-step { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.blk-step button { padding: 4px 10px !important; min-width: 0; }
+.blk-step b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.blk-step.compact button { padding: 2px 6px !important; font-size: 13px; }
+.blk-step.compact b { min-width: 30px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.edit-subs { display: grid; gap: 4px; }
+.edit-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.edit-sub input { flex: 1; min-width: 0; }
+.edit-sub.add { color: var(--muted); }
+.estimate { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(127, 127, 127, .08); border: 1px solid var(--border); }
+.estimate-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--accent); }
+.estimate-h b { color: var(--text); }
+.estimate-opts { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.estimate-opts label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.estimate-opts input, .estimate-opts select { min-width: 0; }
+.estimate-res { margin: 0; line-height: 1.6; }
+.blk-badge { cursor: pointer; }
+.blk-badge.exc { box-shadow: inset 0 0 0 1px currentColor; }
+.stream-scrim { position: fixed; inset: 0; z-index: 60; }
+.stream-pop { position: fixed; z-index: 61; width: 220px; max-height: 60vh; overflow-y: auto; display: grid; gap: 2px; padding: 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0, 0, 0, .3); }
+.stream-pop b { font-size: 13px; padding: 4px 8px 6px; }
+.stream-pop p { margin: 0 8px 4px; }
+.stream-pop button { text-align: left; justify-content: flex-start; padding: 6px 8px !important; background: none !important; border: none !important; box-shadow: none !important; font-size: 13px; border-radius: 8px; }
+.stream-pop button:hover { background: rgba(127, 127, 127, .14) !important; }
+.stream-pop button.on { color: var(--accent); font-weight: 700; }
+.plan-btn { padding: 2px 8px !important; font-size: 12px; gap: 4px; display: inline-flex; align-items: center; vertical-align: middle; }
+.plan-list { display: grid; gap: 4px; }
+.plan-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.plan-row b { font-variant-numeric: tabular-nums; }
+.plan-row span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-note { font-size: 11px; line-height: 1.3; margin: 2px 0; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent, #c8643c) 14%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.wk-head .day-note, .day-plan-h .day-note { white-space: normal; }
+.blk-badge.dim { opacity: .45; }
+.off-week { font-size: 12px; font-weight: 500; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.12)); }
+.off-week.todo { background: rgba(230,140,40,.18); color: #c77a1a; }
+.stream-pop textarea { width: 100%; font: inherit; font-size: 13px; resize: vertical; }
+.proj-retard { color: var(--neg, #c0392b); } .proj-marge { color: #c77a1a; }

@@ -503,3 +503,12 @@ model Transfer {
   downloads Int       @default(0)
   createdAt DateTime  @default(now())
 }
+
+// Blocs de travail de 50 min (+ 10 min de pause) : horaires par jour et agendas qui comptent
+model BlockSettings {
+  id       Int    @id @default(1)
+  days     String @default("[]") // 7 jours, lundi d'abord : [{ on, start: "HH:MM", end: "HH:MM" }]
+  skipCals String @default("[]") // ids des agendas (Calendar ou GoogleCal) qui ne comptent PAS dans les blocs
+  offs     String @default("{}") // demi-journées off : { midday: "HH:MM", target: n par semaine, days: { "YYYY-MM-DD": "am" | "pm" | "day" } }
+  stream   String @default("{}") // réserve stream : { days: [minutes ×7], cal: id de l'agenda des lives, overrides: { "YYYY-MM-DD": minutes } }
+}
