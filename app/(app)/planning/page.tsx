@@ -50,8 +50,14 @@ type OffCheck = {
   blocked: boolean; alternatives: { k: string; kind: OffKind }[];
 };
 const SLOTS_PROP = "__slots"; // horaires d'un projet sur plusieurs jours : { "YYYY-MM-DD": { start, end } }
-type Slot = { start: string; end: string };
-const slotsOf = (t: Partial<Task>): Record<string, Slot> => { const s = propsOf(t)[SLOTS_PROP]; return s && typeof s === "object" ? s as Record<string, Slot> : {}; };
+// Un créneau = un morceau du projet ; avec des sous-tâches minutées, un créneau par sous-tâche (sub = son id)
+type Slot = { start: string; end: string; sub?: string; blocks?: number };
+const slotsOf = (t: Partial<Task>): Record<string, Slot[]> => {
+  const s = propsOf(t)[SLOTS_PROP];
+  if (!s || typeof s !== "object") return {};
+  return Object.fromEntries(Object.entries(s as Record<string, Slot | Slot[]>).map(([k, v]) => [k, Array.isArray(v) ? v : [v]]));
+};
+const segsOn = (t: Partial<Task>, k: string) => slotsOf(t)[k] ?? [];
 const AUTO_PROP = "__auto"; // horaire posé par « Placer » (re-plaçable)
 const SPAN_ROW = 24; // hauteur d'une ligne de barre continue (px)
 const HOUR_START = 7, HOUR_END = 23, HOUR_PX = 44;
@@ -507,17 +513,34 @@ export default function Planning() {
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
     tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
       .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
-      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && multiTask(t) && slotsOf(t)[k])
-        .map((t) => { const s = slotsOf(t)[k]; return [minOf(s.start), minOf(s.end) + 10] as [number, number]; }));
+      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done").flatMap((t) => segsOn(t, k))
+        .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
   // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
-  async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!) {
-    const evs = await horizonEvents(), out: Record<string, Slot> = {};
-    for (const [k, b] of Object.entries(alloc)) {
-      const s = findSlot(k, blocksMinutes(Number(b)), evs, timedBusy(k, new Set(except ? [except] : [])), cfg, nowMin(k));
-      if (!("error" in s)) out[k] = s;
+  async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!, subs: Sub[] = []) {
+    const evs = await horizonEvents(), out: Record<string, Slot[]> = {};
+    // File des morceaux à poser : les sous-tâches minutées pas encore faites, dans l'ordre (une sous-tâche peut déborder sur le jour suivant)
+    const queue = subs.filter((x) => !x.done && (x.blocks ?? 0) > 0).map((x) => ({ sub: x.id, left: Number(x.blocks) }));
+    for (const k of Object.keys(alloc).sort()) {
+      let room = Number(alloc[k]);
+      const busy = timedBusy(k, new Set(except ? [except] : []));
+      const pieces: { sub?: string; blocks: number }[] = [];
+      if (!queue.length) pieces.push({ blocks: room });
+      while (queue.length && room > 0) {
+        const q = queue[0], take = Math.min(q.left, room);
+        pieces.push({ sub: q.sub, blocks: take });
+        q.left -= take; room -= take;
+        if (q.left <= 0) queue.shift();
+      }
+      for (const p of pieces) {
+        const s = findSlot(k, blocksMinutes(p.blocks), evs, busy, cfg, nowMin(k));
+        if ("error" in s) continue;
+        (out[k] ??= []).push({ ...s, ...(p.sub ? { sub: p.sub } : {}), blocks: p.blocks });
+        busy.push([minOf(s.start), minOf(s.end) + 10]);
+      }
     }
     return out;
   }
+
 
   async function planDay(k: string) {
     if (!blockCfg) return;
@@ -641,7 +664,7 @@ export default function Planning() {
     for (const p of c.projects) {
       const ks = Object.keys(p.alloc).sort();
       if (!ks.length) continue;
-      const slots = Object.keys(slotsOf(p.t)).length ? await slotsFor(p.alloc, p.t.id, c.next) : undefined;
+      const slots = Object.keys(slotsOf(p.t)).length ? await slotsFor(p.alloc, p.t.id, c.next, subsOf(p.t)) : undefined;
       await move(p.t.id, { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null, props: JSON.stringify({ ...propsOf(p.t), [ALLOC_PROP]: p.alloc, ...(slots ? { [SLOTS_PROP]: slots } : {}) }) });
     }
   }
@@ -683,13 +706,31 @@ export default function Planning() {
   const [linking, setLinking] = useState<Task | null>(null);
   const [linkSub, setLinkSub] = useState<Sub | null>(null);
   // Glisser un créneau de projet : même jour = nouvelle heure ; autre jour = les blocs du jour suivent
-  async function moveSlot(t: Task, from: string, to: string, start: string, end: string) {
+  async function moveSlot(t: Task, from: string, idx: number, to: string, start: string, end: string) {
     const p = propsOf(t), slots = { ...slotsOf(t) }, alloc = { ...(taskAlloc(t.props) ?? {}) };
-    delete slots[from]; slots[to] = { start, end };
-    if (to !== from && alloc[from]) { alloc[to] = (Number(alloc[to]) || 0) + Number(alloc[from]); delete alloc[from]; }
+    const seg = { ...(slots[from] ?? [])[idx], start, end };
+    slots[from] = (slots[from] ?? []).filter((_, i) => i !== idx);
+    if (!slots[from].length) delete slots[from];
+    slots[to] = [...(slots[to] ?? []), seg].sort((a, b) => a.start.localeCompare(b.start));
+    if (to !== from) {
+      const b = Number(seg.blocks) || Number(alloc[from]) || 0;
+      alloc[from] = Math.max(0, (Number(alloc[from]) || 0) - b); if (!alloc[from]) delete alloc[from];
+      alloc[to] = (Number(alloc[to]) || 0) + b;
+    }
     const ks = Object.keys(alloc).sort();
     await move(t.id, { ...(ks.length ? { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null } : {}), props: JSON.stringify({ ...p, [SLOTS_PROP]: slots, [ALLOC_PROP]: alloc }) });
   }
+  // Libellé d'un créneau : « Sous-tâche (Projet) », et coche = sous-tâche faite
+  const segLabel = (t: Task, s: Slot) => { const x = s.sub && subsOf(t).find((y) => y.id === s.sub); return x ? `${x.title} (${t.title})` : t.title; };
+  const segDone = (t: Task, s: Slot) => { const x = s.sub && subsOf(t).find((y) => y.id === s.sub); return x ? x.done : t.status === "done"; };
+  function toggleSeg(t: Task, s: Slot) {
+    if (!s.sub) { move(t.id, { status: NEXT_STATUS[t.status] ?? "todo" }); return; }
+    const subs = subsOf(t).map((y) => (y.id === s.sub ? { ...y, done: !y.done } : y));
+    const all = subs.every((y) => y.done), some = subs.some((y) => y.done);
+    const status = all ? "done" : some ? "doing" : t.status === "done" ? "todo" : t.status;
+    move(t.id, { subtasks: JSON.stringify(subs), ...(status !== t.status ? { status } : {}) });
+  }
+
   async function move(id: string, patch: Partial<Task>) {
     if (!id) return;
     const before = tasks.find((t) => t.id === id);
@@ -1090,17 +1131,20 @@ export default function Planning() {
                         </div>
                       );
                     })}
-                    {onCal.filter((t) => multiTask(t) && onDay(t, k) && slotsOf(t)[k]).map((t) => {
-                      const sl = slotsOf(t)[k], s0 = toHours(sl.start), e0 = toHours(sl.end);
+                    {onCal.filter((t) => onDay(t, k) || segsOn(t, k).length).flatMap((t) => segsOn(t, k).map((sl, idx) => {
+                      const s0 = toHours(sl.start), e0 = toHours(sl.end), done = segDone(t, sl), id = `${t.id}@${k}@${idx}`;
                       return (
-                        <div key={`s-${t.id}-${k}`} className={`wk-event task-event movable ${t.status} ${drag?.id === `${t.id}@${k}` ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
-                          onPointerDown={(x) => blockDown(x, { id: `${t.id}@${k}`, k, s: Math.round(s0 * 60), dur: Math.round((e0 - s0) * 60), label: t.title, color: catColor(t) },
-                            (nk, ns) => moveSlot(t, k, nk, fmtHM(ns), fmtHM(ns + Math.round((e0 - s0) * 60))))}
-                          onClick={(x) => { x.stopPropagation(); if (!dragMoved.current) setViewing(t); }} title={t.title}>
-                          <span><b>{sl.start}</b> {t.title}</span>
+                        <div key={id} className={`wk-event task-event movable ${done ? "done" : t.status} ${drag?.id === id ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
+                          onPointerDown={(x) => blockDown(x, { id, k, s: Math.round(s0 * 60), dur: Math.round((e0 - s0) * 60), label: segLabel(t, sl), color: catColor(t) },
+                            (nk, ns) => moveSlot(t, k, idx, nk, fmtHM(ns), fmtHM(ns + Math.round((e0 - s0) * 60))))}
+                          onClick={(x) => { x.stopPropagation(); if (!dragMoved.current) setViewing(t); }} title={segLabel(t, sl)}>
+                          <span className="st" onClick={(x) => { x.stopPropagation(); toggleSeg(t, sl); }}>
+                            {done && <Check size={9} strokeWidth={3.5} />}
+                          </span>
+                          <span><b>{sl.start}</b> {segLabel(t, sl)}</span>
                         </div>
                       );
-                    })}
+                    }))}
                     {k === today && nowH >= HOUR_START && nowH <= HOUR_END && (
                       <div className="wk-now" style={{ top: (nowH - HOUR_START) * HOUR_PX }}>
                         <span>{fmtMin(Math.floor(nowH * 60))}</span>
@@ -1181,11 +1225,11 @@ export default function Planning() {
               const evs = events.filter((e) => !e.allDay && isoDay(new Date(e.start)) === today);
               const allDay = events.filter((e) => e.allDay && eventDays(e).includes(today));
               const timed = todays.filter((t) => t.startTime && !multiTask(t));
-              const projSlots = todays.filter((t) => multiTask(t) && slotsOf(t)[today]);
+              const projSegs = tasks.filter((t) => segsOn(t, today).length).flatMap((t) => segsOn(t, today).map((sl) => ({ t, sl })));
               const items = [
-                ...evs.map((e) => { const s0 = new Date(e.start), e0 = new Date(e.end); return { k: e.id, s: s0.getHours() + s0.getMinutes() / 60, e: e0.getHours() + e0.getMinutes() / 60 || 24, label: e.title, time: hhmm(e.start), color: e.color, task: null as Task | null, ev: e }; }),
-                ...timed.map((t) => { const s0 = toHours(t.startTime); return { k: t.id, s: s0, e: t.endTime ? toHours(t.endTime) : s0 + 1, label: t.title, time: t.startTime, color: catColor(t), task: t, ev: null as Ev | null }; }),
-                ...projSlots.map((t) => { const sl = slotsOf(t)[today]; return { k: `${t.id}@slot`, s: toHours(sl.start), e: toHours(sl.end), label: t.title, time: sl.start, color: catColor(t), task: t, ev: null as Ev | null }; }),
+                ...evs.map((e) => { const s0 = new Date(e.start), e0 = new Date(e.end); return { k: e.id, s: s0.getHours() + s0.getMinutes() / 60, e: e0.getHours() + e0.getMinutes() / 60 || 24, label: e.title, time: hhmm(e.start), color: e.color, task: null as Task | null, ev: e, seg: undefined as Slot | undefined }; }),
+                ...timed.map((t) => { const s0 = toHours(t.startTime); return { k: t.id, s: s0, e: t.endTime ? toHours(t.endTime) : s0 + 1, label: t.title, time: t.startTime, color: catColor(t), task: t, ev: null as Ev | null, seg: undefined as Slot | undefined }; }),
+                ...projSegs.map(({ t, sl }, n) => ({ k: `${t.id}@seg${n}`, s: toHours(sl.start), e: toHours(sl.end), label: segLabel(t, sl), time: sl.start, color: catColor(t), task: t, ev: null as Ev | null, seg: sl as Slot | undefined })),
               ];
               const H0 = Math.max(0, Math.min(HOUR_START, ...items.map((i) => Math.floor(i.s)))), H1 = Math.min(24, Math.max(HOUR_END, ...items.map((i) => Math.ceil(i.e))));
               const PX = 52;
@@ -1196,8 +1240,11 @@ export default function Planning() {
                     {Array.from({ length: H1 - H0 }, (_, i) => <div key={i} className="day-plan-hour" style={{ top: i * PX }}><span>{H0 + i}h</span></div>)}
                     {nowH >= H0 && nowH <= H1 && <div className="day-plan-now" style={{ top: (nowH - H0) * PX }} />}
                     {items.map((i) => (
-                      <div key={i.k} className={`day-plan-ev ${i.task ? "task" : ""} ${i.task?.status === "done" ? "done" : ""}`} style={{ top: (i.s - H0) * PX + 1, height: Math.max(26, (i.e - i.s) * PX - 3), ["--c" as string]: i.color }}
+                      <div key={i.k} className={`day-plan-ev ${i.task ? "task" : ""} ${(i.seg && i.task ? segDone(i.task, i.seg) : i.task?.status === "done") ? "done" : ""}`} style={{ top: (i.s - H0) * PX + 1, height: Math.max(26, (i.e - i.s) * PX - 3), ["--c" as string]: i.color }}
                         onClick={() => (i.task ? setViewing(i.task) : i.ev && openEvent(i.ev))}>
+                        {i.seg && i.task && (
+                          <span className="seg-check" onClick={(x) => { x.stopPropagation(); toggleSeg(i.task!, i.seg!); }}>{segDone(i.task, i.seg) ? <Check size={11} strokeWidth={3} /> : null}</span>
+                        )}
                         <b>{i.time}</b> {i.label}
                       </div>
                     ))}
@@ -1316,7 +1363,10 @@ export default function Planning() {
             onSubs={(subs) => {
               // Première sous-tâche cochée : la tâche passe « en cours »
               const patch: Partial<Task> = { subtasks: JSON.stringify(subs) };
-              if (t.status === "todo" && subs.some((s) => s.done)) patch.status = "doing";
+              // Toutes cochées : la tâche est terminée ; une décochée sur une tâche finie : retour « en cours »
+              if (subs.length && subs.every((s) => s.done)) { if (t.status !== "done") patch.status = "done"; }
+              else if (t.status === "done" && subs.length) patch.status = "doing";
+              else if (t.status === "todo" && subs.some((s) => s.done)) patch.status = "doing";
               move(t.id, patch);
             }}
             onDelete={async () => { setViewing(null); setTasks((ts) => ts.filter((x) => x.id !== t.id)); await api(`tasks/${t.id}`, "DELETE"); }}
@@ -1543,8 +1593,10 @@ export default function Planning() {
                       cfg={blockCfg}
                       usedOn={(k) => usedOn(k, edit.id)}
                       onApply={async (est) => {
-                        const slots = await slotsFor(est.alloc, edit.id);
-                        const one = est.first === est.last ? slots[est.first] : undefined;
+                        const subs = subsOf(edit as Task);
+                        const slots = await slotsFor(est.alloc, edit.id, blockCfg!, subs);
+                        const segs = slots[est.first] ?? [];
+                        const one = est.first === est.last && segs.length === 1 && !segs[0].sub ? segs[0] : undefined;
                         saveEdit({
                         ...edit,
                         date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: one?.start ?? "", endTime: one?.end ?? "",
@@ -2197,7 +2249,7 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply }: {
   onApply: (est: { alloc: Record<string, number>; first: string; last: string; client: string; share: number }) => void;
 }) {
   const [from, setFrom] = useState(start);
-  const [share, setShare] = useState(1);
+  const [share, setShare] = useState(0.5); // par défaut, la moitié du temps libre va au projet
   const [margin, setMargin] = useState(2);
   const [evs, setEvs] = useState<BusyEvent[] | null>(null);
   useEffect(() => {

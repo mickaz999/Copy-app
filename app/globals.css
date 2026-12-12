@@ -2672,3 +2672,4 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .off-week.todo { background: rgba(230,140,40,.18); color: #c77a1a; }
 .stream-pop textarea { width: 100%; font: inherit; font-size: 13px; resize: vertical; }
 .proj-retard { color: var(--neg, #c0392b); } .proj-marge { color: #c77a1a; }
+.seg-check { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; border-radius: 4px; border: 1.5px solid currentColor; cursor: pointer; }
