@@ -49,6 +49,9 @@ type OffCheck = {
   projects: { t: Task; d: { plan: string; client: string }; alloc: Record<string, number>; last: string | null; state: ProjectState; left: number }[];
   blocked: boolean; alternatives: { k: string; kind: OffKind }[];
 };
+const SLOTS_PROP = "__slots"; // horaires d'un projet sur plusieurs jours : { "YYYY-MM-DD": { start, end } }
+type Slot = { start: string; end: string };
+const slotsOf = (t: Partial<Task>): Record<string, Slot> => { const s = propsOf(t)[SLOTS_PROP]; return s && typeof s === "object" ? s as Record<string, Slot> : {}; };
 const AUTO_PROP = "__auto"; // horaire posé par « Placer » (re-plaçable)
 const SPAN_ROW = 24; // hauteur d'une ligne de barre continue (px)
 const HOUR_START = 7, HOUR_END = 23, HOUR_PX = 44;
@@ -503,7 +506,18 @@ export default function Planning() {
   // Créneaux des tâches à horaire du jour (+ 10 min de pause après chacune)
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
     tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
-      .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; });
+      .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
+      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && multiTask(t) && slotsOf(t)[k])
+        .map((t) => { const s = slotsOf(t)[k]; return [minOf(s.start), minOf(s.end) + 10] as [number, number]; }));
+  // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
+  async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!) {
+    const evs = await horizonEvents(), out: Record<string, Slot> = {};
+    for (const [k, b] of Object.entries(alloc)) {
+      const s = findSlot(k, blocksMinutes(Number(b)), evs, timedBusy(k, new Set(except ? [except] : [])), cfg, nowMin(k));
+      if (!("error" in s)) out[k] = s;
+    }
+    return out;
+  }
 
   async function planDay(k: string) {
     if (!blockCfg) return;
@@ -627,7 +641,8 @@ export default function Planning() {
     for (const p of c.projects) {
       const ks = Object.keys(p.alloc).sort();
       if (!ks.length) continue;
-      await move(p.t.id, { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null, props: JSON.stringify({ ...propsOf(p.t), [ALLOC_PROP]: p.alloc }) });
+      const slots = Object.keys(slotsOf(p.t)).length ? await slotsFor(p.alloc, p.t.id, c.next) : undefined;
+      await move(p.t.id, { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null, props: JSON.stringify({ ...propsOf(p.t), [ALLOC_PROP]: p.alloc, ...(slots ? { [SLOTS_PROP]: slots } : {}) }) });
     }
   }
   // État des projets calés, recalculé quand les tâches ou les réglages changent
@@ -667,6 +682,14 @@ export default function Planning() {
   // Tâche Clients terminée : demander quelle(s) vidéo(s) Frame.io correspondent
   const [linking, setLinking] = useState<Task | null>(null);
   const [linkSub, setLinkSub] = useState<Sub | null>(null);
+  // Glisser un créneau de projet : même jour = nouvelle heure ; autre jour = les blocs du jour suivent
+  async function moveSlot(t: Task, from: string, to: string, start: string, end: string) {
+    const p = propsOf(t), slots = { ...slotsOf(t) }, alloc = { ...(taskAlloc(t.props) ?? {}) };
+    delete slots[from]; slots[to] = { start, end };
+    if (to !== from && alloc[from]) { alloc[to] = (Number(alloc[to]) || 0) + Number(alloc[from]); delete alloc[from]; }
+    const ks = Object.keys(alloc).sort();
+    await move(t.id, { ...(ks.length ? { date: ks[0], endDate: ks.length > 1 ? ks[ks.length - 1] : null } : {}), props: JSON.stringify({ ...p, [SLOTS_PROP]: slots, [ALLOC_PROP]: alloc }) });
+  }
   async function move(id: string, patch: Partial<Task>) {
     if (!id) return;
     const before = tasks.find((t) => t.id === id);
@@ -1067,6 +1090,17 @@ export default function Planning() {
                         </div>
                       );
                     })}
+                    {onCal.filter((t) => multiTask(t) && onDay(t, k) && slotsOf(t)[k]).map((t) => {
+                      const sl = slotsOf(t)[k], s0 = toHours(sl.start), e0 = toHours(sl.end);
+                      return (
+                        <div key={`s-${t.id}-${k}`} className={`wk-event task-event movable ${t.status} ${drag?.id === `${t.id}@${k}` ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
+                          onPointerDown={(x) => blockDown(x, { id: `${t.id}@${k}`, k, s: Math.round(s0 * 60), dur: Math.round((e0 - s0) * 60), label: t.title, color: catColor(t) },
+                            (nk, ns) => moveSlot(t, k, nk, fmtHM(ns), fmtHM(ns + Math.round((e0 - s0) * 60))))}
+                          onClick={(x) => { x.stopPropagation(); if (!dragMoved.current) setViewing(t); }} title={t.title}>
+                          <span><b>{sl.start}</b> {t.title}</span>
+                        </div>
+                      );
+                    })}
                     {k === today && nowH >= HOUR_START && nowH <= HOUR_END && (
                       <div className="wk-now" style={{ top: (nowH - HOUR_START) * HOUR_PX }}>
                         <span>{fmtMin(Math.floor(nowH * 60))}</span>
@@ -1146,10 +1180,12 @@ export default function Planning() {
             {(() => {
               const evs = events.filter((e) => !e.allDay && isoDay(new Date(e.start)) === today);
               const allDay = events.filter((e) => e.allDay && eventDays(e).includes(today));
-              const timed = todays.filter((t) => t.startTime);
+              const timed = todays.filter((t) => t.startTime && !multiTask(t));
+              const projSlots = todays.filter((t) => multiTask(t) && slotsOf(t)[today]);
               const items = [
                 ...evs.map((e) => { const s0 = new Date(e.start), e0 = new Date(e.end); return { k: e.id, s: s0.getHours() + s0.getMinutes() / 60, e: e0.getHours() + e0.getMinutes() / 60 || 24, label: e.title, time: hhmm(e.start), color: e.color, task: null as Task | null, ev: e }; }),
                 ...timed.map((t) => { const s0 = toHours(t.startTime); return { k: t.id, s: s0, e: t.endTime ? toHours(t.endTime) : s0 + 1, label: t.title, time: t.startTime, color: catColor(t), task: t, ev: null as Ev | null }; }),
+                ...projSlots.map((t) => { const sl = slotsOf(t)[today]; return { k: `${t.id}@slot`, s: toHours(sl.start), e: toHours(sl.end), label: t.title, time: sl.start, color: catColor(t), task: t, ev: null as Ev | null }; }),
               ];
               const H0 = Math.max(0, Math.min(HOUR_START, ...items.map((i) => Math.floor(i.s)))), H1 = Math.min(24, Math.max(HOUR_END, ...items.map((i) => Math.ceil(i.e))));
               const PX = 52;
@@ -1506,11 +1542,14 @@ export default function Planning() {
                       start={edit.date?.slice(0, 10) || today}
                       cfg={blockCfg}
                       usedOn={(k) => usedOn(k, edit.id)}
-                      onApply={(est) => saveEdit({
+                      onApply={async (est) => {
+                        const slots = await slotsFor(est.alloc, edit.id);
+                        const one = est.first === est.last ? slots[est.first] : undefined;
+                        saveEdit({
                         ...edit,
-                        date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: "", endTime: "",
-                        props: JSON.stringify({ ...propsOf(edit), [ALLOC_PROP]: est.alloc, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
-                      })}
+                        date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: one?.start ?? "", endTime: one?.end ?? "",
+                        props: JSON.stringify({ ...propsOf(edit), [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
+                      }); }}
                     />
                   )}
                 </>
