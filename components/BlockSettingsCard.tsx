@@ -71,6 +71,18 @@ export default function BlockSettingsCard() {
         ))}
       </div>
 
+      <h4 className="blk-sub">Pause déjeuner</h4>
+      <div className="row">
+        <label className="blk-field">À partir de
+          <input type="time" value={(cfg?.offs ?? DEFAULT_OFFS).lunch?.start ?? "12:00"} onChange={(e) => cfg && e.target.value && update({ ...cfg, offs: { ...(cfg.offs ?? DEFAULT_OFFS), lunch: { min: 60, ...(cfg.offs ?? DEFAULT_OFFS).lunch, start: e.target.value } } })} />
+        </label>
+        <label className="blk-field">Durée
+          <select value={(cfg?.offs ?? DEFAULT_OFFS).lunch?.min ?? 60} onChange={(e) => cfg && update({ ...cfg, offs: { ...(cfg.offs ?? DEFAULT_OFFS), lunch: { start: "12:00", ...(cfg.offs ?? DEFAULT_OFFS).lunch, min: Number(e.target.value) } } })}>
+            {[0, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m ? (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ""}` : `${m} min`) : "pas de pause"}</option>)}
+          </select>
+        </label>
+      </div>
+
       <h4 className="blk-sub">Demi-journées off</h4>
       <p className="muted small">Tu les poses jour par jour dans le Planning (clic sur le compteur d&apos;un jour). L&apos;app vérifie avant que ça ne fait rater aucun délai client.</p>
       <div className="row">

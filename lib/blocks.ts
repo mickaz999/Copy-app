@@ -9,7 +9,7 @@ export type WorkDay = { on: boolean; start: string; end: string };
 export type StreamConfig = { days: number[]; cal: string; overrides: Record<string, number> };
 // Demi-journées off posées à la main, date par date (rien de figé)
 export type OffKind = "am" | "pm" | "day";
-export type OffConfig = { midday: string; target: number; days: Record<string, OffKind>; notes?: Record<string, string> };
+export type OffConfig = { midday: string; target: number; days: Record<string, OffKind>; notes?: Record<string, string>; lunch?: { start: string; min: number } };
 export type BlockConfig = { days: WorkDay[]; skipCals: string[]; stream?: StreamConfig; offs?: OffConfig };
 
 export const DAY_NAMES = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
@@ -19,7 +19,7 @@ export const DEFAULT_DAYS: WorkDay[] = DAY_NAMES.map((_, i) => ({ on: i < 5, sta
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const DEFAULT_OFFS: OffConfig = { midday: "13:00", target: 2, days: {} };
+export const DEFAULT_OFFS: OffConfig = { midday: "13:00", target: 2, days: {}, lunch: { start: "12:00", min: 60 } };
 export function normalizeOffs(raw: unknown): OffConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<OffConfig>;
   const days: Record<string, OffKind> = {};
@@ -29,7 +29,7 @@ export function normalizeOffs(raw: unknown): OffConfig {
   if (r.notes && typeof r.notes === "object")
     for (const [k, v] of Object.entries(r.notes)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim()) notes[k] = v.slice(0, 300);
   const target = Number(r.target);
-  return { midday: typeof r.midday === "string" && HHMM.test(r.midday) ? r.midday : DEFAULT_OFFS.midday, target: Number.isFinite(target) ? Math.max(0, Math.min(14, Math.round(target))) : 2, days, notes };
+  return { midday: typeof r.midday === "string" && HHMM.test(r.midday) ? r.midday : DEFAULT_OFFS.midday, target: Number.isFinite(target) ? Math.max(0, Math.min(14, Math.round(target))) : 2, days, notes, lunch: { start: typeof r.lunch?.start === "string" && HHMM.test(r.lunch.start) ? r.lunch.start : "12:00", min: Number.isFinite(Number(r.lunch?.min)) ? Math.max(0, Math.min(180, Math.round(Number(r.lunch!.min) / 15) * 15)) : 60 } };
 }
 // Horaires réels d'un jour : horaires de la semaine, moins la demi-journée off éventuelle
 export function workWindow(dayKey: string, cfg: BlockConfig): WorkDay {
@@ -98,7 +98,17 @@ export const blocksIn = (freeMin: number) => (freeMin < BLOCK_WORK ? 0 : Math.fl
 export type BusyEvent = { start: string; end: string; allDay: boolean; calKey?: string };
 
 // Blocs disponibles un jour donné ("YYYY-MM-DD", heure locale)
-export function freeBlocks(dayKey: string, events: BusyEvent[], cfg: BlockConfig): number {
+// Pause déjeuner : comptée comme un créneau occupé, tous les jours travaillés
+export function withLunch(dayKey: string, events: BusyEvent[], cfg: BlockConfig): BusyEvent[] {
+  const l = (cfg.offs ?? DEFAULT_OFFS).lunch ?? DEFAULT_OFFS.lunch!;
+  if (!l.min) return events;
+  const [y, m, d] = dayKey.split("-").map(Number);
+  const s = new Date(y, m - 1, d, Number(l.start.slice(0, 2)), Number(l.start.slice(3)));
+  return [...events, { start: s.toISOString(), end: new Date(s.getTime() + l.min * 60000).toISOString(), allDay: false }];
+}
+
+export function freeBlocks(dayKey: string, rawEvents: BusyEvent[], cfg: BlockConfig): number {
+  const events = withLunch(dayKey, rawEvents, cfg);
   const [y, m, d] = dayKey.split("-").map(Number);
   const day = workWindow(dayKey, cfg);
   if (!day?.on) return 0;
@@ -223,9 +233,10 @@ const toHHMM = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 // Premier créneau libre du jour pour une tâche de `minutes`, à partir du début des horaires de travail.
 // busy : créneaux déjà pris en minutes depuis minuit (événements, tâches à horaire). La réserve stream sans horaire
 // est gardée en fin de journée. notBefore : pour aujourd'hui, pas de créneau dans le passé.
-export function findSlot(dayKey: string, minutes: number, events: BusyEvent[], taskBusy: [number, number][], cfg: BlockConfig, notBefore = 0):
+export function findSlot(dayKey: string, minutes: number, rawEvents: BusyEvent[], taskBusy: [number, number][], cfg: BlockConfig, notBefore = 0):
   { start: string; end: string } | { error: string } {
   const [y, m, d] = dayKey.split("-").map(Number);
+  const events = withLunch(dayKey, rawEvents, cfg);
   const day = workWindow(dayKey, cfg);
   if (!day.on) return { error: "Ce jour est off ou en repos dans tes horaires de travail." };
   let from = Math.max(Number(day.start.slice(0, 2)) * 60 + Number(day.start.slice(3)), Math.ceil(notBefore / 5) * 5);

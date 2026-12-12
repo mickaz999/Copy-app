@@ -688,8 +688,10 @@ export default function Planning() {
     move(id, { date: k });
   }
 
-  async function saveEdit() {
-    if (!edit?.title?.trim()) return;
+  const editRef = edit;
+  async function saveEdit(override?: Partial<Task>) {
+    const edit = override ?? editRef;
+    if (!edit?.title?.trim()) { if (override) setEdit(override); return; }
     const endDate = edit.date && edit.endDate && edit.endDate > edit.date ? edit.endDate : null;
     const hasTime = !!(edit.date && !endDate && edit.startTime);
     const body = {
@@ -1504,7 +1506,7 @@ export default function Planning() {
                       start={edit.date?.slice(0, 10) || today}
                       cfg={blockCfg}
                       usedOn={(k) => usedOn(k, edit.id)}
-                      onApply={(est) => setEdit({
+                      onApply={(est) => saveEdit({
                         ...edit,
                         date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: "", endTime: "",
                         props: JSON.stringify({ ...propsOf(edit), [ALLOC_PROP]: est.alloc, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
@@ -1534,7 +1536,7 @@ export default function Planning() {
               {edit.id && <button className="neg" onClick={remove}>Supprimer</button>}
               <span style={{ flex: 1 }} />
               <button onClick={() => setEdit(null)}>Annuler</button>
-              <button className="primary" onClick={saveEdit}>Enregistrer</button>
+              <button className="primary" onClick={() => saveEdit()}>Enregistrer</button>
             </div>
           </div>
         </div>
