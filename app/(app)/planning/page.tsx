@@ -706,6 +706,25 @@ export default function Planning() {
   const [linking, setLinking] = useState<Task | null>(null);
   const [linkSub, setLinkSub] = useState<Sub | null>(null);
   // Glisser un créneau de projet : même jour = nouvelle heure ; autre jour = les blocs du jour suivent
+  // « Caler sur le planning » depuis la fiche : réglages par défaut (dès aujourd'hui ou le début de la tâche, 50 %, marge 2 jours)
+  async function calerTask(t: Task): Promise<string> {
+    if (!blockCfg) return "";
+    const evs = await horizonEvents();
+    const d0 = day(t), start = d0 && d0 > today ? d0 : today, prev = taskDeadline(t.props);
+    const est = estimateFinish({ total: totalBlocks(t), start, events: evs, cfg: blockCfg, usedOn: (k) => usedOn(k, t.id), share: prev?.share ?? 0.5, margin: 2, horizon: 150 });
+    if (!est.complete || !est.first || !est.last) return "Pas assez de blocs libres pour caler cette tâche.";
+    const slots = await slotsFor(est.alloc, t.id, blockCfg, subsOf(t));
+    const segs = slots[est.first] ?? [];
+    const one = est.first === est.last && segs.length === 1 && !segs[0].sub ? segs[0] : undefined;
+    const patch: Partial<Task> = {
+      date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: one?.start ?? "", endTime: one?.end ?? "",
+      props: JSON.stringify({ ...propsOf(t), [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: prev?.share ?? 0.5 } }),
+    };
+    await move(t.id, patch);
+    setViewing((v) => (v && v.id === t.id ? { ...v, ...patch } as Task : v));
+    const f = (x: string) => new Date(x + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" });
+    return `Calé : fini le ${f(est.last)}, client le ${f(est.client!)}.`;
+  }
   async function moveSlot(t: Task, from: string, idx: number, to: string, start: string, end: string) {
     const p = propsOf(t), slots = { ...slotsOf(t) }, alloc = { ...(taskAlloc(t.props) ?? {}) };
     const seg = { ...(slots[from] ?? [])[idx], start, end };
@@ -1360,6 +1379,7 @@ export default function Planning() {
             onEdit={() => { setViewing(null); setEdit({ ...t, date: day(t), endDate: endDay(t) }); }}
             onStatus={(st) => move(t.id, { status: st })}
             onLinkVideos={(sub) => { setViewing(null); setLinkSub(sub ?? null); setLinking(t); }}
+            onCaler={totalBlocks(t) > 0 && blockCfg ? () => calerTask(t) : undefined}
             onSubs={(subs) => {
               // Première sous-tâche cochée : la tâche passe « en cours »
               const patch: Partial<Task> = { subtasks: JSON.stringify(subs) };
@@ -2047,11 +2067,13 @@ function revisionTitle(title: string) {
   return { title: `Modifs V${version} · ${m ? m[2] : title}`, version };
 }
 
-function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onSubs, onDelete, onRevision, onLinkVideos }: {
+function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onSubs, onDelete, onRevision, onLinkVideos, onCaler }: {
   t: Task; color: string; late: number; filled: Prop[]; vals: Record<string, unknown>;
   onClose: () => void; onEdit: () => void; onStatus: (s: string) => void; onSubs: (subs: Sub[]) => void; onDelete: () => void;
   onRevision: (feedback: string) => void; onLinkVideos: (sub?: Sub) => void;
+  onCaler?: () => Promise<string>;
 }) {
+  const [calMsg, setCalMsg] = useState("");
   const [revising, setRevising] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
@@ -2163,6 +2185,8 @@ function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onS
             : <><span className="neg">Supprimer ?</span><button className="neg" onClick={onDelete}>Oui</button><button onClick={() => setConfirmDel(false)}>Non</button></>}
           <span style={{ flex: 1 }} />
           <button className="primary" onClick={onEdit}><Pencil size={15} /> Modifier</button>
+          {onCaler && t.status !== "done" && <button onClick={async () => { setCalMsg("Calcul…"); setCalMsg(await onCaler()); }}><CalendarCheck size={15} /> Caler sur le planning</button>}
+          {calMsg && <span className="muted small">{calMsg}</span>}
         </div>
       </div>
     </div>
