@@ -527,6 +527,7 @@ export default function Planning() {
       if (!queue.length) pieces.push({ blocks: room });
       while (queue.length && room > 0) {
         const q = queue[0], take = Math.min(q.left, room);
+        if (take < Math.min(1, q.left)) break; // pas de morceau de moins d'un bloc
         pieces.push({ sub: q.sub, blocks: take });
         q.left -= take; room -= take;
         if (q.left <= 0) queue.shift();
@@ -711,7 +712,7 @@ export default function Planning() {
     if (!blockCfg) return "";
     const evs = await horizonEvents();
     const d0 = day(t), start = d0 && d0 > today ? d0 : today, prev = taskDeadline(t.props);
-    const est = estimateFinish({ total: totalBlocks(t), start, events: evs, cfg: blockCfg, usedOn: (k) => usedOn(k, t.id), share: prev?.share ?? 0.5, margin: 2, horizon: 150 });
+    const est = estimateFinish({ total: totalBlocks(t), start, events: evs, cfg: blockCfg, usedOn: (k) => usedOn(k, t.id), share: prev?.share ?? 0.5, margin: 2, horizon: 150, items: subsOf(t).filter((x) => !x.done).map((x) => Number(x.blocks) || 0) });
     if (!est.complete || !est.first || !est.last) return "Pas assez de blocs libres pour caler cette tâche.";
     const slots = await slotsFor(est.alloc, t.id, blockCfg, subsOf(t));
     const segs = slots[est.first] ?? [];
@@ -1609,6 +1610,7 @@ export default function Planning() {
                   {blockCfg && (fromSubs || n) > 0 && (
                     <FinishEstimator
                       total={fromSubs || n}
+                      items={subsOf(edit as Task).filter((x) => !x.done).map((x) => Number(x.blocks) || 0)}
                       start={edit.date?.slice(0, 10) || today}
                       cfg={blockCfg}
                       usedOn={(k) => usedOn(k, edit.id)}
@@ -2268,8 +2270,8 @@ function LinkVideos({ task, sub, onClose, onLinked }: { task: Task; sub?: Sub | 
 }
 
 // Fin estimée d'une tâche : remplit les blocs libres jour après jour, avec une marge pour le client
-function FinishEstimator({ total, start, cfg, usedOn, onApply }: {
-  total: number; start: string; cfg: BlockConfig; usedOn: (k: string) => number;
+function FinishEstimator({ total, start, cfg, usedOn, onApply, items }: {
+  items?: number[]; total: number; start: string; cfg: BlockConfig; usedOn: (k: string) => number;
   onApply: (est: { alloc: Record<string, number>; first: string; last: string; client: string; share: number }) => void;
 }) {
   const [from, setFrom] = useState(start);
@@ -2282,7 +2284,7 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply }: {
     api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`).then((r) => setEvs(r.events)).catch(() => setEvs([]));
   }, [from]);
   const long = (k: string) => new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  const est = evs && estimateFinish({ total, start: from, events: evs, cfg, usedOn, share, margin });
+  const est = evs && estimateFinish({ total, start: from, events: evs, cfg, usedOn, share, margin, items });
   return (
     <div className="estimate">
       <div className="estimate-h"><CalendarCheck size={15} /> <b>Estimer la fin</b> <span className="muted small">{fmtBlocks(total)} bloc{total > 1 ? "s" : ""} à placer</span></div>

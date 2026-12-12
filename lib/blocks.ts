@@ -193,13 +193,22 @@ export type Estimate = {
 export function estimateFinish(opts: {
   total: number; start: string; events: BusyEvent[]; cfg: BlockConfig;
   usedOn: (k: string) => number; share: number; margin: number; horizon?: number;
+  items?: number[]; // durées des sous-tâches, dans l'ordre (sinon la tâche entière)
 }): Estimate {
   const { total, events, cfg, usedOn, share, margin } = opts;
   const alloc: Record<string, number> = {};
-  let left = roundQuarter(total), k = opts.start, first: string | null = null, last: string | null = null;
+  // Jamais de morceau de moins d'un bloc, sauf un élément qui fait moins d'un bloc à l'origine
+  const queue = (opts.items?.filter((x) => x > 0).length ? opts.items.filter((x) => x > 0) : [total]).map(roundQuarter);
+  let left = roundQuarter(queue.reduce((a, b) => a + b, 0)), k = opts.start, first: string | null = null, last: string | null = null;
   for (let i = 0; i < (opts.horizon ?? 180) && left > 0; i++, k = nextDay(k)) {
-    const room = Math.max(0, freeBlocks(k, events, cfg) - usedOn(k));
-    const take = Math.min(left, Math.floor(room * share * 4) / 4);
+    let room = Math.floor(Math.max(0, freeBlocks(k, events, cfg) - usedOn(k)) * share * 4) / 4, take = 0;
+    while (queue.length && room > 0) {
+      const piece = Math.min(queue[0], room);
+      if (piece < Math.min(1, queue[0])) break;
+      take += piece; room = roundQuarter(room - piece); queue[0] = roundQuarter(queue[0] - piece);
+      if (queue[0] <= 0) queue.shift();
+    }
+    take = roundQuarter(take);
     if (take <= 0) continue;
     alloc[k] = take;
     left = roundQuarter(left - take);
