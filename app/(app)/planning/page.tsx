@@ -678,6 +678,14 @@ export default function Planning() {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockCfg, tasks]);
+  // Partie off d'un jour, en heures (pour les hachures)
+  const offSpan = (k: string): { s: number; e: number; kind: OffKind } | null => {
+    const kind = blockCfg?.offs?.days[k];
+    if (!kind || !blockCfg) return null;
+    const base = blockCfg.days[(new Date(k + "T12:00").getDay() + 6) % 7], mid = toHours(offsOf(blockCfg).midday);
+    const s0 = base?.on ? toHours(base.start) : HOUR_START, e0 = base?.on ? toHours(base.end) : HOUR_END;
+    return kind === "day" ? { s: Math.min(s0, HOUR_START), e: Math.max(e0, HOUR_END), kind } : kind === "am" ? { s: s0, e: Math.max(s0, mid), kind } : { s: Math.min(mid, e0), e: e0, kind };
+  };
   const OFF_LABEL: Record<OffKind, string> = { am: "Matin off", pm: "Après-midi off", day: "Journée off" };
   const DayNote = ({ k }: { k: string }) => {
     const n = blockCfg?.offs?.notes?.[k], o = blockCfg?.offs?.days[k];
@@ -1028,7 +1036,7 @@ export default function Planning() {
                   return (
                     <div
                       key={k}
-                      className={`day ${d.getMonth() !== month.getMonth() ? "out" : ""} ${k < today ? "past" : ""} ${k === today ? "today" : ""} ${over === k ? "over" : ""} ${blockedDays.includes(k) ? "rdv-blocked" : ""}`}
+                      className={`day ${d.getMonth() !== month.getMonth() ? "out" : ""} ${k < today ? "past" : ""} ${k === today ? "today" : ""} ${over === k ? "over" : ""} ${blockedDays.includes(k) ? "rdv-blocked" : ""} ${blockCfg?.offs?.days[k] ? `off-${blockCfg.offs.days[k]}` : ""}`}
                       style={{ gridColumn: ci + 1 }}
                       onClick={() => newTask(k)}
                       {...dropProps(k)}
@@ -1121,6 +1129,7 @@ export default function Planning() {
                         <b>{fmtMin(drag.s)}</b> {drag.label}
                       </div>
                     )}
+                    {(() => { const o = offSpan(k); return o && o.e > o.s ? <div className="off-hatch" style={{ top: Math.max(0, (o.s - HOUR_START) * HOUR_PX), height: (Math.min(o.e, HOUR_END + 1) - Math.max(o.s, HOUR_START)) * HOUR_PX }}><span>{OFF_LABEL[o.kind]}</span></div> : null; })()}
                     {events.filter((e) => !e.allDay && isoDay(new Date(e.start)) === k).map((e) => {
                       const s = new Date(e.start), en = new Date(e.end);
                       const top = Math.max(0, (s.getHours() + s.getMinutes() / 60 - HOUR_START) * HOUR_PX);
@@ -1258,6 +1267,7 @@ export default function Planning() {
                   {allDay.length > 0 && <div className="day-plan-all">{allDay.map((e) => <span key={e.id} style={{ ["--c" as string]: e.color }} onClick={() => openEvent(e)}>{e.title}</span>)}</div>}
                   <div className="day-plan-grid" style={{ height: (H1 - H0) * PX }}>
                     {Array.from({ length: H1 - H0 }, (_, i) => <div key={i} className="day-plan-hour" style={{ top: i * PX }}><span>{H0 + i}h</span></div>)}
+                    {(() => { const o = offSpan(today); return o && o.e > o.s ? <div className="off-hatch" style={{ top: (Math.max(o.s, H0) - H0) * PX, height: (Math.min(o.e, H1) - Math.max(o.s, H0)) * PX }}><span>{OFF_LABEL[o.kind]}</span></div> : null; })()}
                     {nowH >= H0 && nowH <= H1 && <div className="day-plan-now" style={{ top: (nowH - H0) * PX }} />}
                     {items.map((i) => (
                       <div key={i.k} className={`day-plan-ev ${i.task ? "task" : ""} ${(i.seg && i.task ? segDone(i.task, i.seg) : i.task?.status === "done") ? "done" : ""}`} style={{ top: (i.s - H0) * PX + 1, height: Math.max(26, (i.e - i.s) * PX - 3), ["--c" as string]: i.color }}
