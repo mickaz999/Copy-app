@@ -105,7 +105,7 @@ export default function Sidebar() {
       <Link href="/rendez-vous" className={`navitem ${path === "/rendez-vous" ? "active" : ""}`}><CalendarClock size={17} className="nav-ic" /> Rendez-vous</Link>
       <Link href="/livraisons" className={`navitem ${path === "/livraisons" ? "active" : ""}`}><Clapperboard size={17} className="nav-ic" /> Livraisons</Link>
       <Link href="/depots" className={`navitem ${path === "/depots" ? "active" : ""}`}><CloudUpload size={17} className="nav-ic" /> Dépôts</Link>
-      <Link href="/transferts" className={`navitem ${path === "/transferts" ? "active" : ""}`}><Send size={17} className="nav-ic" /> Transferts</Link>
+      <Link href="/transferts" className={`navitem ${path === "/transferts" ? "active" : ""}`}><Send size={17} className="nav-ic" /> Maderino Transfert</Link>
       <Link href="/prospection" className={`navitem ${path === "/prospection" ? "active" : ""}`}><Target size={17} className="nav-ic" /> Prospection</Link>
       <Link href="/clients" className={`navitem ${path === "/clients" ? "active" : ""}`}><Users size={17} className="nav-ic" /> Clients</Link>
       <Link href="/messages" className={`navitem ${path === "/messages" ? "active" : ""}`}><MessagesSquare size={17} className="nav-ic" /> Messages{toAnswer > 0 && <span className="nav-badge">{toAnswer}</span>}</Link>

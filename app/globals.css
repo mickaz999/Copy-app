@@ -2680,3 +2680,13 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .cal .day.off-day { background-image: repeating-linear-gradient(-45deg, rgba(127,127,127,.14) 0 6px, transparent 6px 12px); }
 .cal .day.off-am { background-image: linear-gradient(to bottom, transparent 0, transparent 0), repeating-linear-gradient(-45deg, rgba(127,127,127,.12) 0 6px, transparent 6px 12px); background-size: 100% 50%; background-repeat: no-repeat; background-position: top; }
 .cal .day.off-pm { background-image: repeating-linear-gradient(-45deg, rgba(127,127,127,.12) 0 6px, transparent 6px 12px); background-size: 100% 50%; background-repeat: no-repeat; background-position: bottom; }
+
+/* Maderino Transfert : aperçu des fichiers */
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 10px 0; }
+.tr-thumb { padding: 0; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 10px; overflow: hidden; aspect-ratio: 1; background: rgba(0,0,0,.2); cursor: zoom-in; }
+.tr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tr-modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.tr-box { background: var(--card, #161616); border-radius: 14px; padding: 14px; width: min(1000px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.tr-box img, .tr-box video { max-width: 100%; max-height: 75vh; object-fit: contain; align-self: center; border-radius: 8px; }
+.tr-box audio { width: 100%; }
+.tr-box iframe { width: 100%; height: 75vh; border: 0; border-radius: 8px; background: #fff; }

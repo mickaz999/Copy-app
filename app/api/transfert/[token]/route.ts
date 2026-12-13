@@ -16,7 +16,7 @@ export async function GET(_: Request, { params }: { params: { token: string } })
     return NextResponse.json({ error: "Ce lien a expiré : les fichiers ont été supprimés.", expired: true, title: t.title }, { status: 410 });
   }
   const left = Math.max(60, Math.floor((t.expiresAt.getTime() - Date.now()) / 1000));
-  const files = await Promise.all(filesOf(t).map(async (f) => ({ name: f.name, size: f.size, url: await fileUrl(f.key, f.name.split("/").pop(), left) })));
+  const files = await Promise.all(filesOf(t).map(async (f) => ({ name: f.name, size: f.size, url: await fileUrl(f.key, f.name.split("/").pop(), left), view: await fileUrl(f.key, undefined, left) })));
   return NextResponse.json({ title: t.title, client: t.client, message: t.message, expiresAt: t.expiresAt, files });
 }
 

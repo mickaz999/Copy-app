@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Download, Timer, AlertTriangle } from "lucide-react";
+import { Download, Timer, AlertTriangle, Eye, X, FileText, Film, Music, Image as Img, File } from "lucide-react";
 import Logo from "@/components/Logo";
 import { tokenOf } from "@/lib/site";
 
-type F = { name: string; size: number; url: string };
+type F = { name: string; size: number; url: string; view: string };
+const ext = (n: string) => n.split(".").pop()!.toLowerCase();
+const kind = (n: string) => { const e = ext(n); return ["jpg", "jpeg", "png", "gif", "webp", "avif", "svg"].includes(e) ? "img" : ["mp4", "webm", "mov", "m4v"].includes(e) ? "video" : ["mp3", "wav", "m4a", "ogg", "aac", "flac"].includes(e) ? "audio" : e === "pdf" ? "pdf" : ""; };
+const KIcon = ({ n }: { n: string }) => { const k = kind(n); const I = k === "img" ? Img : k === "video" ? Film : k === "audio" ? Music : k === "pdf" ? FileText : File; return <I size={15} />; };
 type Data = { title: string; client: string; message: string; expiresAt: string; files: F[] };
 const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} Go` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} Mo` : `${Math.ceil(n / 1e3)} Ko`);
 
@@ -14,6 +17,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [open, setOpen] = useState<F | null>(null);
   useEffect(() => { fetch(api).then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error ?? "Lien invalide."); }).catch(() => setErr("Lien invalide.")); }, [api]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(i); }, []);
   const count = () => fetch(api, { method: "POST" }).catch(() => {});
@@ -27,7 +31,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
       <Logo />
       {err && <section className="settings-card"><b><AlertTriangle size={16} /> {err}</b></section>}
       {d && (ms <= 0 ? <section className="settings-card"><b>Ce lien a expiré : les fichiers ont été supprimés.</b></section> : <>
-        <div className="eyebrow">{d.client || "transfert"}</div>
+        <div className="eyebrow">maderino transfert{d.client ? ` · ${d.client}` : ""}</div>
         <h1 className="title">{d.title}</h1>
         {d.message && <p style={{ whiteSpace: "pre-wrap" }}>{d.message}</p>}
         <section className="settings-card warn"><b><Timer size={16} /> Lien valable encore {leftTxt}</b><span className="small">Après, les fichiers sont supprimés définitivement : télécharge tout maintenant.</span></section>
@@ -36,13 +40,40 @@ export default function Transfer({ params }: { params: { token: string } }) {
             <b>{d.files.length} fichier{d.files.length > 1 ? "s" : ""} · {size(d.files.reduce((n, f) => n + f.size, 0))}</b>
             {d.files.length > 1 && <button className="primary" onClick={all}><Download size={15} /> Tout télécharger</button>}
           </div>
+          {d.files.some((f) => kind(f.name) === "img") && (
+            <div className="tr-grid">
+              {d.files.filter((f) => kind(f.name) === "img").map((f) => (
+                <button key={f.name} className="tr-thumb" onClick={() => setOpen(f)} title={f.name}><img src={f.view} alt={f.name} loading="lazy" /></button>
+              ))}
+            </div>
+          )}
           {d.files.map((f) => (
-            <a key={f.name} className="row liv-item static" href={f.url} onClick={count} download>
-              <Download size={15} /><span style={{ flex: 1, wordBreak: "break-all" }}>{f.name}</span><span className="muted small">{size(f.size)}</span>
-            </a>
+            <div key={f.name} className="row liv-item static">
+              <KIcon n={f.name} /><span style={{ flex: 1, wordBreak: "break-all" }}>{f.name}</span><span className="muted small">{size(f.size)}</span>
+              {kind(f.name) && <button className="ghost" title="Voir" onClick={() => setOpen(f)}><Eye size={15} /></button>}
+              <a className="ghost" title="Télécharger" href={f.url} onClick={count} download><Download size={15} /></a>
+            </div>
           ))}
         </section>
+        <p className="muted small" style={{ textAlign: "center" }}>Maderino Transfert</p>
       </>)}
+      {open && (
+        <div className="tr-modal" onClick={() => setOpen(null)}>
+          <div className="tr-box" onClick={(e) => e.stopPropagation()}>
+            <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+              <b style={{ wordBreak: "break-all" }}>{open.name}</b>
+              <div className="row" style={{ gap: 6 }}>
+                <a className="primary" href={open.url} onClick={count} download><Download size={15} /> Télécharger</a>
+                <button className="ghost" onClick={() => setOpen(null)} title="Fermer"><X size={16} /></button>
+              </div>
+            </div>
+            {kind(open.name) === "img" && <img src={open.view} alt={open.name} />}
+            {kind(open.name) === "video" && <video src={open.view} controls autoPlay playsInline />}
+            {kind(open.name) === "audio" && <audio src={open.view} controls autoPlay />}
+            {kind(open.name) === "pdf" && <iframe src={open.view} title={open.name} />}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

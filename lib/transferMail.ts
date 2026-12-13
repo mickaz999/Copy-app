@@ -11,7 +11,7 @@ export async function notifyTransfer(t: { token: string; title: string; client: 
   const c = await clientFor(t.client);
   const to = c ? emailsOf(c) : [];
   const title = t.title.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]!));
-  const html = mailHtml("Tes fichiers sont prêts", [`Le projet <b>${title}</b> est disponible au téléchargement.`, `<b>Attention : le lien n'est valable que ${TRANSFER_HOURS} h</b>, les fichiers sont supprimés ensuite. Pense à tout télécharger.`], "Télécharger les fichiers", transferUrl(t));
-  for (const e of to) await sendGmail(acc.id, e, `Fichiers à télécharger · ${t.title}`, html);
+  const html = mailHtml("Maderino Transfert · tes fichiers sont prêts", [`Le projet <b>${title}</b> est disponible au téléchargement.`, `<b>Attention : le lien n'est valable que ${TRANSFER_HOURS} h</b>, les fichiers sont supprimés ensuite. Pense à tout télécharger.`], "Voir et télécharger les fichiers", transferUrl(t));
+  for (const e of to) await sendGmail(acc.id, e, `Maderino Transfert · ${t.title}`, html);
   return to.length;
 }

@@ -77,7 +77,7 @@ export default function Transferts() {
   return (
     <div className="content narrow">
       <ClientList />
-      <div className="eyebrow">transferts</div>
+      <div className="eyebrow">maderino transfert</div>
       <h1 className="title">envoie tes <span className="accent">projets.</span></h1>
       <p className="muted">Glisse un dossier ou un zip : le client reçoit un lien de téléchargement <b>valable 48 h</b>. À la fin, les fichiers sont supprimés du stockage automatiquement (au plus 5 min après).</p>
 
