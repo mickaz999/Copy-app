@@ -2700,3 +2700,8 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .tr-dir:hover { background: rgba(255,255,255,.04); }
 .wk-col .wk-event, .wk-event { z-index: 2; }
 .off-hatch { z-index: 0 !important; }
+
+/* fix: montants des cartes stats qui débordent */
+.stat { min-width: 0; overflow: hidden; container-type: inline-size; }
+.stat .v { font-size: clamp(18px, 13cqi, 30px) !important; white-space: nowrap; line-height: 1.15; }
+.stat .v .small { white-space: nowrap; }
