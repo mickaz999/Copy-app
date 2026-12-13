@@ -1,4 +1,5 @@
 "use client";
+import Logo from "@/components/Logo";
 import { useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink, FolderUp, FileArchive, Send, Trash2, Timer } from "lucide-react";
 import { api } from "@/lib/api";
@@ -77,7 +78,7 @@ export default function Transferts() {
   return (
     <div className="content narrow">
       <ClientList />
-      <div className="eyebrow">maderino transfert</div>
+      <div style={{ margin: "8px 0 14px" }}><Logo sub="transfert." /></div>
       <h1 className="title">envoie tes <span className="accent">projets.</span></h1>
       <p className="muted">Glisse un dossier ou un zip : le client reçoit un lien de téléchargement <b>valable 48 h</b>. À la fin, les fichiers sont supprimés du stockage automatiquement (au plus 5 min après).</p>
 

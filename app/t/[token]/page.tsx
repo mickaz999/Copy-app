@@ -28,10 +28,10 @@ export default function Transfer({ params }: { params: { token: string } }) {
   const leftTxt = ms > 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.floor((ms % 3600e3) / 60e3)} min` : `${Math.max(0, Math.ceil(ms / 60e3))} min`;
   return (
     <div className="content narrow" style={{ paddingTop: 32 }}>
-      <Logo />
+      <Logo sub="transfert." />
       {err && <section className="settings-card"><b><AlertTriangle size={16} /> {err}</b></section>}
       {d && (ms <= 0 ? <section className="settings-card"><b>Ce lien a expiré : les fichiers ont été supprimés.</b></section> : <>
-        <div className="eyebrow">maderino transfert{d.client ? ` · ${d.client}` : ""}</div>
+        {d.client && <div className="eyebrow">{d.client}</div>}
         <h1 className="title">{d.title}</h1>
         {d.message && <p style={{ whiteSpace: "pre-wrap" }}>{d.message}</p>}
         <section className="settings-card warn"><b><Timer size={16} /> Lien valable encore {leftTxt}</b><span className="small">Après, les fichiers sont supprimés définitivement : télécharge tout maintenant.</span></section>
