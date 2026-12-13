@@ -2311,11 +2311,14 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply, items }: {
   }, [from]);
   const long = (k: string) => new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   const est = evs && estimateFinish({ total, start: from, events: evs, cfg, usedOn, share, margin, items });
+  // Date de début par défaut : le premier jour où il y a vraiment de la place (tant que tu ne l'as pas choisie)
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { if (!touched && est?.first && est.first > from) setFrom(est.first); }, [touched, est?.first, from]);
   return (
     <div className="estimate">
       <div className="estimate-h"><CalendarCheck size={15} /> <b>Estimer la fin</b> <span className="muted small">{fmtBlocks(total)} bloc{total > 1 ? "s" : ""} à placer</span></div>
       <div className="estimate-opts">
-        <label>À partir du <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label>À partir du <input type="date" value={from} onChange={(e) => { if (e.target.value) { setTouched(true); setFrom(e.target.value); } }} /></label>
         <label>Temps libre consacré
           <select value={share} onChange={(e) => setShare(Number(e.target.value))}>
             {[1, 0.75, 0.5, 0.25].map((v) => <option key={v} value={v}>{v * 100} %</option>)}
