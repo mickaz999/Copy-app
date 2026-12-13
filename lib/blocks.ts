@@ -197,14 +197,20 @@ export function estimateFinish(opts: {
 }): Estimate {
   const { total, events, cfg, usedOn, share, margin } = opts;
   const alloc: Record<string, number> = {};
-  // Jamais de morceau de moins d'un bloc, sauf un élément qui fait moins d'un bloc à l'origine
+  // Découpage auto : un élément de plus d'un bloc peut être coupé en morceaux d'au moins 1 bloc (reste compris).
+  // Un élément de moins d'un bloc est indivisible.
   const queue = (opts.items?.filter((x) => x > 0).length ? opts.items.filter((x) => x > 0) : [total]).map(roundQuarter);
   let left = roundQuarter(queue.reduce((a, b) => a + b, 0)), k = opts.start, first: string | null = null, last: string | null = null;
   for (let i = 0; i < (opts.horizon ?? 180) && left > 0; i++, k = nextDay(k)) {
     let room = Math.floor(Math.max(0, freeBlocks(k, events, cfg) - usedOn(k)) * share * 4) / 4, take = 0;
     while (queue.length && room > 0) {
-      const piece = Math.min(queue[0], room);
-      if (piece < Math.min(1, queue[0])) break;
+      const q = queue[0];
+      let piece = Math.min(q, room);
+      if (piece < q) {
+        if (q < 1) break; // indivisible
+        if (q - piece < 1) piece = roundQuarter(q - 1); // garder un reste d'au moins 1 bloc
+        if (piece < 1) break;
+      }
       take += piece; room = roundQuarter(room - piece); queue[0] = roundQuarter(queue[0] - piece);
       if (queue[0] <= 0) queue.shift();
     }

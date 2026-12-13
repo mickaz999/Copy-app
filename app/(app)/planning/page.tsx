@@ -526,8 +526,13 @@ export default function Planning() {
       const pieces: { sub?: string; blocks: number }[] = [];
       if (!queue.length) pieces.push({ blocks: room });
       while (queue.length && room > 0) {
-        const q = queue[0], take = Math.min(q.left, room);
-        if (take < Math.min(1, q.left)) break; // pas de morceau de moins d'un bloc
+        const q = queue[0];
+        let take = Math.min(q.left, room);
+        if (take < q.left) { // découpage : morceaux d'au moins 1 bloc, reste compris ; moins d'un bloc = indivisible
+          if (q.left < 1) break;
+          if (q.left - take < 1) take = Math.round((q.left - 1) * 4) / 4;
+          if (take < 1) break;
+        }
         pieces.push({ sub: q.sub, blocks: take });
         q.left -= take; room -= take;
         if (q.left <= 0) queue.shift();
@@ -845,13 +850,14 @@ export default function Planning() {
   // ---- Barres continues pour ce qui dure plusieurs jours ----
   // Tâche avec un horaire : placée dans la grille des heures (vue jours)
   const timed = (t: Task) => !!t.startTime && !t.endDate;
+  const slotted = (t: Task) => Object.keys(slotsOf(t)).length > 0;
   const multiTask = (t: Task) => { const s0 = day(t), e0 = endDay(t); return !!(s0 && e0 && e0 > s0); };
   const evLast = (e: Ev) => (e.allDay ? isoDay(addDays(new Date(e.end + "T00:00"), -1)) : isoDay(new Date(e.start)));
   const multiEvent = (e: Ev) => e.allDay && evLast(e) > e.start;
   type Span = { key: string; s: number; e: number; lane: number; head: boolean; tail: boolean; task?: Task; ev?: Ev; ghost?: boolean };
 
   // Place les éléments sur plusieurs jours en lignes (« voies ») sans chevauchement
-  function layoutSpans(keys: string[], opts: { tasks?: boolean; events?: boolean }) {
+  function layoutSpans(keys: string[], opts: { tasks?: boolean; events?: boolean; skipSlotted?: boolean }) {
     const first = keys[0], last = keys[keys.length - 1];
     const items: Omit<Span, "lane">[] = [];
     const add = (key: string, from: string, to: string, extra: Partial<Span>) => {
@@ -862,7 +868,7 @@ export default function Planning() {
     };
     if (opts.events) events.filter(multiEvent).forEach((e) => add(`e-${e.id}`, e.start, evLast(e), { ev: e }));
     if (opts.tasks) {
-      onCal.filter(multiTask).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
+      onCal.filter((t) => multiTask(t) && !(opts.skipSlotted && slotted(t))).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
       // Prochaines occurrences d'une tâche répétitive sur plusieurs jours : même durée, en pointillé
       onCal.filter((t) => multiTask(t) && t.repeat && !t.repeatSpawned).forEach((t) => {
         const len = Math.round((Date.parse(endDay(t)!) - Date.parse(day(t)!)) / 864e5);
@@ -1185,7 +1191,7 @@ export default function Planning() {
             </div>
             {(() => {
               const keys = days.map(isoDay);
-              const { spans, lanes, depth } = layoutSpans(keys, { tasks: true });
+              const { spans, lanes, depth } = layoutSpans(keys, { tasks: true, skipSlotted: true }); // calées en créneaux : déjà dans la grille
               // Barres en bloc : chaque ligne prend la hauteur de sa tâche la plus longue (titre + sous-tâches)
               const laneH = Array.from({ length: lanes }, (_, l) => 30 + Math.max(0, ...spans.filter((sp) => sp.lane === l && sp.task).map((sp) => subsOf(sp.task!).length)) * 18);
               const lead = (n: number) => laneH.slice(0, n).reduce((a, h) => a + h + 8, 0) - 2;
@@ -1196,7 +1202,7 @@ export default function Planning() {
                     <div key={k} className={`wk-cell ${over === k ? "over" : ""}`} style={{ gridColumn: ci + 2 }} onClick={() => newTask(k)} {...dropProps(k)}>
                       {depth[ci] > 0 && <div style={{ height: lead(depth[ci]), flexShrink: 0 }} />}
                       {k === today && lateTasks.filter((t) => !multiTask(t) || !onDay(t, k)).map((t) => <TaskChip key={`late-${t.id}`} t={t} late />)}
-                      {onCal.filter((t) => !multiTask(t) && !timed(t) && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
+                      {onCal.filter((t) => !multiTask(t) && !timed(t) && !slotted(t) && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
                       {ghostsOn(k).map((t) => (
                         <div key={`g-${t.id}`} className="chip task ghost" title={`${t.title} · ${REPEATS[t.repeat]}`} onClick={(e) => { e.stopPropagation(); setViewing(t); }}>
                           <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.startTime && `${t.startTime} `}{t.title}</span>
