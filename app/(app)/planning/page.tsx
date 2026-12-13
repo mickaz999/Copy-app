@@ -513,7 +513,7 @@ export default function Planning() {
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
     tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
       .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
-      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done").flatMap((t) => segsOn(t, k))
+      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && onDay(t, k)).flatMap((t) => segsOn(t, k))
         .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
   // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
   async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!, subs: Sub[] = []) {
@@ -1170,7 +1170,7 @@ export default function Planning() {
                         </div>
                       );
                     })}
-                    {onCal.filter((t) => onDay(t, k) || segsOn(t, k).length).flatMap((t) => segsOn(t, k).map((sl, idx) => {
+                    {onCal.filter((t) => onDay(t, k)).flatMap((t) => segsOn(t, k).map((sl, idx) => {
                       const s0 = toHours(sl.start), e0 = toHours(sl.end), done = segDone(t, sl), id = `${t.id}@${k}@${idx}`;
                       return (
                         <div key={id} className={`wk-event task-event movable ${done ? "done" : t.status} ${drag?.id === id ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
