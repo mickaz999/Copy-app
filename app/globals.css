@@ -2698,3 +2698,5 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .tr-crumbs .ghost { padding: 2px 6px; }
 .tr-dir { width: 100%; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .tr-dir:hover { background: rgba(255,255,255,.04); }
+.wk-col .wk-event, .wk-event { z-index: 2; }
+.off-hatch { z-index: 0 !important; }
