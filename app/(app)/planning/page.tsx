@@ -513,7 +513,7 @@ export default function Planning() {
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
     tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
       .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
-      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done").flatMap((t) => segsOn(t, k))
+      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && onDay(t, k)).flatMap((t) => segsOn(t, k))
         .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
   // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
   async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!, subs: Sub[] = []) {
@@ -777,12 +777,14 @@ export default function Planning() {
     const t = tasks.find((x) => x.id === id);
     if (!t) return;
     const s0 = day(t), e0 = endDay(t);
+    // Tâche calée déplacée à la main : ses anciens créneaux ne valent plus (à recaler)
+    const reset: Partial<Task> = slotted(t) ? (() => { const p = propsOf(t); delete p[SLOTS_PROP]; delete p[ALLOC_PROP]; delete p[AUTO_PROP]; return { props: JSON.stringify(p) }; })() : {};
     if (s0 && e0) {
       const diff = Math.round((Date.parse(k) - Date.parse(s0)) / 864e5);
       const e = new Date(Date.parse(e0) + diff * 864e5).toISOString().slice(0, 10);
-      return move(id, { date: k, endDate: e });
+      return move(id, { date: k, endDate: e, ...reset });
     }
-    move(id, { date: k });
+    move(id, { date: k, ...reset });
   }
 
   const editRef = edit;
@@ -851,6 +853,8 @@ export default function Planning() {
   // Tâche avec un horaire : placée dans la grille des heures (vue jours)
   const timed = (t: Task) => !!t.startTime && !t.endDate;
   const slotted = (t: Task) => Object.keys(slotsOf(t)).length > 0;
+  // Entièrement dans la grille : chaque jour de sa répartition a son créneau
+  const fullySlotted = (t: Task) => { const a = Object.keys(taskAlloc(t.props) ?? slotsOf(t)); return slotted(t) && a.every((k) => segsOn(t, k).length > 0); };
   const multiTask = (t: Task) => { const s0 = day(t), e0 = endDay(t); return !!(s0 && e0 && e0 > s0); };
   const evLast = (e: Ev) => (e.allDay ? isoDay(addDays(new Date(e.end + "T00:00"), -1)) : isoDay(new Date(e.start)));
   const multiEvent = (e: Ev) => e.allDay && evLast(e) > e.start;
@@ -868,7 +872,7 @@ export default function Planning() {
     };
     if (opts.events) events.filter(multiEvent).forEach((e) => add(`e-${e.id}`, e.start, evLast(e), { ev: e }));
     if (opts.tasks) {
-      onCal.filter((t) => multiTask(t) && !(opts.skipSlotted && slotted(t))).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
+      onCal.filter((t) => multiTask(t) && !(opts.skipSlotted && fullySlotted(t))).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
       // Prochaines occurrences d'une tâche répétitive sur plusieurs jours : même durée, en pointillé
       onCal.filter((t) => multiTask(t) && t.repeat && !t.repeatSpawned).forEach((t) => {
         const len = Math.round((Date.parse(endDay(t)!) - Date.parse(day(t)!)) / 864e5);
@@ -1166,7 +1170,7 @@ export default function Planning() {
                         </div>
                       );
                     })}
-                    {onCal.filter((t) => onDay(t, k) || segsOn(t, k).length).flatMap((t) => segsOn(t, k).map((sl, idx) => {
+                    {onCal.filter((t) => onDay(t, k)).flatMap((t) => segsOn(t, k).map((sl, idx) => {
                       const s0 = toHours(sl.start), e0 = toHours(sl.end), done = segDone(t, sl), id = `${t.id}@${k}@${idx}`;
                       return (
                         <div key={id} className={`wk-event task-event movable ${done ? "done" : t.status} ${drag?.id === id ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
@@ -1202,7 +1206,7 @@ export default function Planning() {
                     <div key={k} className={`wk-cell ${over === k ? "over" : ""}`} style={{ gridColumn: ci + 2 }} onClick={() => newTask(k)} {...dropProps(k)}>
                       {depth[ci] > 0 && <div style={{ height: lead(depth[ci]), flexShrink: 0 }} />}
                       {k === today && lateTasks.filter((t) => !multiTask(t) || !onDay(t, k)).map((t) => <TaskChip key={`late-${t.id}`} t={t} late />)}
-                      {onCal.filter((t) => !multiTask(t) && !timed(t) && !slotted(t) && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
+                      {onCal.filter((t) => !multiTask(t) && !timed(t) && !segsOn(t, k).length && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
                       {ghostsOn(k).map((t) => (
                         <div key={`g-${t.id}`} className="chip task ghost" title={`${t.title} · ${REPEATS[t.repeat]}`} onClick={(e) => { e.stopPropagation(); setViewing(t); }}>
                           <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.startTime && `${t.startTime} `}{t.title}</span>
