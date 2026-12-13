@@ -18,6 +18,8 @@ export default function Transfer({ params }: { params: { token: string } }) {
   const [err, setErr] = useState("");
   const [now, setNow] = useState(Date.now());
   const [open, setOpen] = useState<F | null>(null);
+  const [cur, setCur] = useState<F | null>(null);
+  const big = cur ?? d?.files.find((f) => ["video", "pdf", "audio"].includes(kind(f.name))) ?? null;
   useEffect(() => { fetch(api).then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error ?? "Lien invalide."); }).catch(() => setErr("Lien invalide.")); }, [api]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(i); }, []);
   const count = () => fetch(api, { method: "POST" }).catch(() => {});
@@ -40,6 +42,15 @@ export default function Transfer({ params }: { params: { token: string } }) {
             <b>{d.files.length} fichier{d.files.length > 1 ? "s" : ""} · {size(d.files.reduce((n, f) => n + f.size, 0))}</b>
             {d.files.length > 1 && <button className="primary" onClick={all}><Download size={15} /> Tout télécharger</button>}
           </div>
+          {big && (
+            <div className="tr-big" id="tr-big">
+              {kind(big.name) === "video" && <video key={big.view} src={big.view} controls playsInline preload="metadata" />}
+              {kind(big.name) === "audio" && <audio key={big.view} src={big.view} controls preload="metadata" />}
+              {kind(big.name) === "pdf" && <iframe key={big.view} src={big.view} title={big.name} />}
+              {kind(big.name) === "img" && <img src={big.view} alt={big.name} />}
+              <div className="muted small" style={{ wordBreak: "break-all" }}>{big.name}</div>
+            </div>
+          )}
           {d.files.some((f) => kind(f.name) === "img") && (
             <div className="tr-grid">
               {d.files.filter((f) => kind(f.name) === "img").map((f) => (
@@ -50,7 +61,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
           {d.files.map((f) => (
             <div key={f.name} className="row liv-item static">
               <KIcon n={f.name} /><span style={{ flex: 1, wordBreak: "break-all" }}>{f.name}</span><span className="muted small">{size(f.size)}</span>
-              {kind(f.name) && <button className="ghost" title="Voir" onClick={() => setOpen(f)}><Eye size={15} /></button>}
+              {kind(f.name) && <button className="ghost" title="Voir" onClick={() => { setCur(f); document.getElementById("tr-big")?.scrollIntoView({ behavior: "smooth" }); }}><Eye size={15} /></button>}
               <a className="ghost" title="Télécharger" href={f.url} onClick={count} download><Download size={15} /></a>
             </div>
           ))}
