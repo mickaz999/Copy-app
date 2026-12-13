@@ -793,8 +793,14 @@ export default function Planning() {
     if (!edit?.title?.trim()) { if (override) setEdit(override); return; }
     const endDate = edit.date && edit.endDate && edit.endDate > edit.date ? edit.endDate : null;
     const hasTime = !!(edit.date && !endDate && edit.startTime);
+    // Dates changées à la main sur une tâche calée : ses anciens créneaux ne valent plus (à recaler)
+    const old = edit.id ? tasks.find((t) => t.id === edit.id) : undefined;
+    let props = edit.props;
+    if (old && slotted(old) && ((edit.date || "").slice(0, 10) !== (old.date ?? "").slice(0, 10) || (endDate ?? "").slice(0, 10) !== (old.endDate ?? "").slice(0, 10)) && JSON.stringify(slotsOf(edit)) === JSON.stringify(slotsOf(old))) {
+      const p = propsOf(edit); delete p[SLOTS_PROP]; delete p[ALLOC_PROP]; delete p[AUTO_PROP]; props = JSON.stringify(p);
+    }
     const body = {
-      ...edit, date: edit.date || null, endDate,
+      ...edit, props, date: edit.date || null, endDate,
       startTime: hasTime ? edit.startTime : "",
       endTime: hasTime && edit.endTime && edit.endTime > edit.startTime! ? edit.endTime : "",
     };
@@ -854,7 +860,7 @@ export default function Planning() {
   const timed = (t: Task) => !!t.startTime && !t.endDate;
   const slotted = (t: Task) => Object.keys(slotsOf(t)).length > 0;
   // Entièrement dans la grille : chaque jour de sa répartition a son créneau
-  const fullySlotted = (t: Task) => { const a = Object.keys(taskAlloc(t.props) ?? slotsOf(t)); return slotted(t) && a.every((k) => segsOn(t, k).length > 0); };
+  const fullySlotted = (t: Task) => { const a = Object.keys(taskAlloc(t.props) ?? slotsOf(t)); return slotted(t) && a.every((k) => onDay(t, k) && segsOn(t, k).length > 0); };
   const multiTask = (t: Task) => { const s0 = day(t), e0 = endDay(t); return !!(s0 && e0 && e0 > s0); };
   const evLast = (e: Ev) => (e.allDay ? isoDay(addDays(new Date(e.end + "T00:00"), -1)) : isoDay(new Date(e.start)));
   const multiEvent = (e: Ev) => e.allDay && evLast(e) > e.start;
