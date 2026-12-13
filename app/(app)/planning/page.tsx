@@ -2315,6 +2315,11 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply, items }: {
         <p className="neg small">Pas assez de blocs libres sur les 6 prochains mois avec ces réglages.</p>
       ) : (
         <>
+          <p className={`small ${est.first !== from ? "proj-marge" : ""}`} style={{ margin: "0 0 6px" }}>
+            {est.first === from
+              ? <>▶ Tu peux commencer <b>dès le {long(est.first!)}</b>.</>
+              : <>⏳ Pas de place avant le <b>{long(est.first!)}</b> : c'est le premier jour libre, tu ne peux pas attaquer ce projet plus tôt.</>}
+          </p>
           <p className="estimate-res">
             Fini le <b>{long(est.last)}</b> <span className="muted small">({est.workDays} jour{est.workDays > 1 ? "s" : ""} de travail)</span><br />
             À annoncer au client : <b className="accent">{long(est.client!)}</b>
