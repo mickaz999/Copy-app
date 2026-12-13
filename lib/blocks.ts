@@ -70,6 +70,9 @@ export function streamReserve(dayKey: string, events: BusyEvent[], cfg: BlockCon
     const [y, m, d] = dayKey.split("-").map(Number);
     const a = new Date(y, m - 1, d).getTime(), b = a + 864e5;
     if (events.some((e) => !e.allDay && e.calKey === st.cal && Date.parse(e.start) < b && Date.parse(e.end) > a)) return { minutes: 0, source: "agenda" };
+    // Journée entière dans l'agenda des streams (ex. « Day off stream ») : pas de live ce jour-là, rien à réserver
+    const key = dayKey;
+    if (events.some((e) => e.allDay && e.calKey === st.cal && e.start.slice(0, 10) <= key && (e.end.slice(0, 10) > key || e.start.slice(0, 10) === key))) return { minutes: 0, source: "agenda" };
   }
   if (dayKey in st.overrides) return { minutes: st.overrides[dayKey], source: "exception" };
   const [y, m, d] = dayKey.split("-").map(Number);
