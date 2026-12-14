@@ -263,7 +263,9 @@ export function findSlot(dayKey: string, minutes: number, rawEvents: BusyEvent[]
   const base = new Date(y, m - 1, d).getTime();
   const busy = [
     ...events
-      .filter((e) => !e.allDay && !(e.calKey && cfg.skipCals.includes(e.calKey)))
+      // Tous les événements bloquent le placement, même ceux des agendas qui « ne comptent pas » dans les blocs :
+      // on ne pose jamais une tâche par-dessus un RDV.
+      .filter((e) => !e.allDay)
       .map((e) => [(Date.parse(e.start) - base) / 60000, (Date.parse(e.end) - base) / 60000] as [number, number]),
     ...taskBusy,
   ].filter(([s, e]) => e > from && s < to).sort((a, b) => a[0] - b[0]);
