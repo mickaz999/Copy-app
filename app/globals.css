@@ -2493,3 +2493,8 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 @keyframes save-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes save-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .save-sheet, .save-sheet-bg { animation: none; } }
+
+/* fix: montants des cartes stats qui débordent */
+.stat { min-width: 0; overflow: hidden; container-type: inline-size; }
+.stat .v { font-size: clamp(18px, 13cqi, 30px) !important; white-space: nowrap; line-height: 1.15; }
+.stat .v .small { white-space: nowrap; }
