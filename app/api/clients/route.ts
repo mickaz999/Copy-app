@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { transferUrl } from "@/lib/site";
 import { totals, type Discount, type Line } from "@/lib/cii";
 import { invoiceSettings } from "@/lib/invoices";
 import { billingOf, cleanBilling, clientFor, emailsOf, nameKey, notifyClient, spaceUrl } from "@/lib/clients";
@@ -8,9 +9,10 @@ export const dynamic = "force-dynamic";
 
 // Base clients : fiches (créées depuis les livraisons et liens de dépôt), mails connus, livraisons
 export async function GET() {
-  const [deliveries, drops] = await Promise.all([
+  const [deliveries, drops, transfers] = await Promise.all([
     db.delivery.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, title: true, client: true, createdAt: true, expiresAt: true, approvedV: true, approvedAt: true } }),
     db.dropLink.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, title: true, client: true, active: true, createdAt: true, expiresAt: true, _count: { select: { files: true } } } }),
+    db.transfer.findMany({ where: { expiresAt: { not: null } }, orderBy: { createdAt: "desc" } }),
   ]);
   for (const n of Array.from(new Set([...deliveries, ...drops].map((d) => d.client.trim()).filter(Boolean)))) await clientFor(n).catch(() => {});
   // Devis et factures, rattachés au client par son nom
@@ -38,7 +40,7 @@ export async function GET() {
   const clients = await db.client.findMany({ where: { hidden: false }, orderBy: { name: "asc" } });
   return NextResponse.json(clients.map((c) => ({ ...c, space: spaceUrl(c), emails: emailsOf(c), billing: billingOf(c),
     quotes: quotes.filter((q) => who(q) === c.nameKey).map((q) => ({ id: q.id, number: q.number, date: q.date, status: q.status, total: ttc(q), invoiceId: q.invoiceId, signed: !!q.signedName })),
-    invoices: invoices.filter((i) => who(i) === c.nameKey).map((i) => ({ id: i.id, number: i.number, date: i.date, status: i.status, kind: i.kind, total: due(i), credited: creditedOn.get(i.id) ?? 0, linked: linked(i), refOf: i.refId, cancelled: i.kind !== "credit" && i.status !== "draft" && due(i) - (creditedOn.get(i.id) ?? 0) <= 0.005 })), deliveries: deliveries.filter((d) => nameKey(d.client) === c.nameKey), drops: drops.filter((d) => nameKey(d.client) === c.nameKey).map((d) => ({ id: d.id, title: d.title, active: d.active, createdAt: d.createdAt, files: d._count.files })) })));
+    invoices: invoices.filter((i) => who(i) === c.nameKey).map((i) => ({ id: i.id, number: i.number, date: i.date, status: i.status, kind: i.kind, total: due(i), credited: creditedOn.get(i.id) ?? 0, linked: linked(i), refOf: i.refId, cancelled: i.kind !== "credit" && i.status !== "draft" && due(i) - (creditedOn.get(i.id) ?? 0) <= 0.005 })), deliveries: deliveries.filter((d) => nameKey(d.client) === c.nameKey), drops: drops.filter((d) => nameKey(d.client) === c.nameKey).map((d) => ({ id: d.id, title: d.title, active: d.active, createdAt: d.createdAt, files: d._count.files })), transfers: transfers.filter((t) => nameKey(t.client) === c.nameKey).map((t) => ({ id: t.id, title: t.title, url: transferUrl(t), expiresAt: t.expiresAt, purged: !!t.purgedAt || (t.expiresAt?.getTime() ?? 0) <= Date.now(), downloads: t.downloads, files: (JSON.parse(t.files || "[]") as unknown[]).length })) })));
 }
 
 // { name } : nouveau client | { id, emails, note } : mise à jour | { id, delete: true }

@@ -67,14 +67,16 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 
 // Ce qui est en cours pour un client : livraisons (page) et dépôts actifs, non expirés
 export async function clientItems(nk: string) {
-  const [ds, drops] = await Promise.all([
+  const [ds, drops, transfers] = await Promise.all([
     db.delivery.findMany({ where: { mode: "page" }, orderBy: { createdAt: "desc" } }),
     db.dropLink.findMany({ where: { active: true }, orderBy: { createdAt: "desc" } }),
+    db.transfer.findMany({ where: { purgedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } }),
   ]);
   const now = Date.now();
   return {
     deliveries: ds.filter((d) => nameKey(d.client) === nk && expiryOf(d).getTime() > now),
     drops: drops.filter((d) => nameKey(d.client) === nk && dropExpiry(d).getTime() > now),
+    transfers: transfers.filter((t) => nameKey(t.client) === nk),
   };
 }
 

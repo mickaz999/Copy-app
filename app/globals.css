@@ -2570,3 +2570,8 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .liv-card .liv-open button { font-size: 14px; white-space: nowrap; }
 .liv-card .liv-open .field-line { font-size: 13px; color: var(--muted); }
 .liv-card .liv-open .liv-actions { gap: 8px; }
+
+/* fix: montants des cartes stats qui débordent */
+.stat { min-width: 0; overflow: hidden; container-type: inline-size; }
+.stat .v { font-size: clamp(18px, 13cqi, 30px) !important; white-space: nowrap; line-height: 1.15; }
+.stat .v .small { white-space: nowrap; }

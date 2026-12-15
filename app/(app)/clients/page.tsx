@@ -12,7 +12,7 @@ const fr = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "U
 const QS: Record<string, string> = { draft: "brouillon", sent: "en attente", accepted: "validé", refused: "refusé" };
 const IS: Record<string, string> = { draft: "brouillon", sent: "à payer", paid: "payée" };
 const IK: Record<string, string> = { standard: "Facture", deposit: "Acompte", final: "Solde", credit: "Avoir" };
-type C = { quotes: Q[]; invoices: I[]; space: string; id: string; name: string; emails: string[]; note: string; billing: Billing; deliveries: D[]; drops: { id: string; title: string; active: boolean; createdAt: string; files: number }[] };
+type C = { quotes: Q[]; invoices: I[]; space: string; id: string; name: string; emails: string[]; note: string; billing: Billing; deliveries: D[]; drops: { id: string; title: string; active: boolean; createdAt: string; files: number }[]; transfers: { id: string; title: string; url: string; expiresAt: string; purged: boolean; downloads: number; files: number }[] };
 
 export default function Clients() {
   const [list, setList] = useState<C[]>([]);
@@ -63,7 +63,7 @@ export default function Clients() {
                   </div>
                 );
               })()}
-              <div className="muted small">{c.quotes.length} devis · {c.invoices.length} facture{c.invoices.length > 1 ? "s" : ""} · {c.deliveries.length} livraison{c.deliveries.length > 1 ? "s" : ""} · {c.drops.length} dépôt{c.drops.length > 1 ? "s" : ""} de rushs · {c.emails.length ? c.emails.join(", ") : "aucun mail"}</div>
+              <div className="muted small">{c.quotes.length} devis · {c.invoices.length} facture{c.invoices.length > 1 ? "s" : ""} · {c.deliveries.length} livraison{c.deliveries.length > 1 ? "s" : ""} · {c.drops.length} dépôt{c.drops.length > 1 ? "s" : ""} de rushs · {(c.transfers ?? []).length} transfert{(c.transfers ?? []).length > 1 ? "s" : ""} · {c.emails.length ? c.emails.join(", ") : "aucun mail"}</div>
             </div>
           </div>
           {open === c.id && (
@@ -101,8 +101,10 @@ export default function Clients() {
               )}
               <div className="row" style={{ gap: 6 }}>
                 <a className="gbutton" href="/devis"><Plus size={14} /> Nouveau devis</a>
+                <a className="gbutton" href={`/transferts?client=${encodeURIComponent(c.name)}`}><Plus size={14} /> Nouveau transfert</a>
               </div>
               {c.drops.length > 0 && <div className="muted small"><b>Dépôts de rushs</b>{c.drops.map((d) => <div key={d.id}>· {d.title} — {d.files} fichier{d.files > 1 ? "s" : ""} reçu{d.files > 1 ? "s" : ""}{d.active ? "" : " (fermé)"}</div>)}</div>}
+              {(c.transfers ?? []).length > 0 && <div className="muted small"><b>Transferts (48 h)</b>{c.transfers.map((t) => <div key={t.id}>· {t.title} — {t.files} fichier{t.files > 1 ? "s" : ""} · {t.downloads} téléch. · {t.purged ? "expiré (supprimé)" : <>expire le {new Date(t.expiresAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} <a href="#" onClick={(e) => { e.preventDefault(); navigator.clipboard?.writeText(t.url); }}>copier le lien</a></>}</div>)}</div>}
               {c.deliveries.length > 0 && <div className="muted small"><b>Livraisons</b>{c.deliveries.map((d) => <div key={d.id}>· {d.title} — {new Date(d.createdAt).toLocaleDateString("fr-FR")}{d.approvedAt ? " ✓ validée" : ""}</div>)}</div>}
               <div><button className="ghost" onClick={async () => { if (confirm(`Supprimer la fiche « ${c.name} » ? (les livraisons restent)`)) { await api("clients", "POST", { id: c.id, delete: true }); load(); } }}><Trash2 size={15} /> Supprimer la fiche</button></div>
             </div>

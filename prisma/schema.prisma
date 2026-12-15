@@ -489,3 +489,17 @@ model StorageDay {
   total     Float    @default(0) // octets dans tout le bucket
   createdAt DateTime @default(now())
 }
+
+// Transfert de projet à un client (dossier ou zip sur R2) : lien valable 48 h, fichiers supprimés à l'expiration
+model Transfer {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  title     String
+  client    String    @default("")  // lien avec la fiche client (par nom)
+  message   String    @default("")
+  files     String    @default("[]") // JSON [{ key, name, size }] (name = chemin dans le dossier)
+  expiresAt DateTime?                // fixée à la mise en ligne : +48 h
+  purgedAt  DateTime?                // fichiers supprimés de R2
+  downloads Int       @default(0)
+  createdAt DateTime  @default(now())
+}

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CheckCircle2, CloudUpload, Film, ChevronRight } from "lucide-react";
+import { CheckCircle2, CloudUpload, Download, Film, ChevronRight } from "lucide-react";
 import Logo from "@/components/Logo";
 import { fetchJson } from "@/lib/fetchJson";
 import { deliveryUrl, dropUrl } from "@/lib/site";
@@ -9,7 +9,7 @@ import ContactBlock from "@/components/ContactBlock";
 
 type Del = { token: string; title: string; thumb: string; kind: string; count: number; approved: boolean; validation: boolean; expiresAt: string; createdAt: string };
 type Drop = { token: string; title: string; expiresAt: string };
-type Data = { name: string; deliveries: Del[]; drops: Drop[] };
+type Data = { name: string; deliveries: Del[]; drops: Drop[]; transfers?: { url: string; title: string; expiresAt: string }[] };
 
 const left = (iso: string) => {
   const n = Math.ceil((Date.parse(iso) - Date.now()) / 864e5);
@@ -57,7 +57,7 @@ export default function Espace({ params }: { params: { key: string } }) {
   if (error && !d) return <div className="rdv liv-dark-solo"><div className="rdv-card">{logo}<p className="neg">{error}</p><ContactBlock /></div></div>;
   if (!d) return <LivLoader />;
 
-  const empty = !d.deliveries.length && !d.drops.length;
+  const empty = !d.deliveries.length && !d.drops.length && !d.transfers?.length;
   return (
     <div className="rdv liv-dark-solo"><div className="rdv-card esp">
       {logo}
@@ -71,6 +71,15 @@ export default function Espace({ params }: { params: { key: string } }) {
               <b>{x.title}</b>
               <span className="muted small">{x.approved ? <span className="esp-ok"><CheckCircle2 size={13} /> validée</span> : x.validation ? "à regarder et valider" : "prête"} · {left(x.expiresAt)}</span>
             </span>
+            <ChevronRight size={18} className="muted" />
+          </a>
+        ))}
+      </div>}
+      {!!d.transfers?.length && <div className="esp-sec"><h3>Fichiers à télécharger (48 h)</h3>
+        {d.transfers.map((x) => (
+          <a key={x.url} className="esp-item" href={x.url.replace(/^https?:\/\/[^/]+/, "")}>
+            <span className="esp-thumb"><Download size={20} /></span>
+            <span className="esp-txt"><b>{x.title}</b><span className="muted small">à télécharger · {left(x.expiresAt)}</span></span>
             <ChevronRight size={18} className="muted" />
           </a>
         ))}
