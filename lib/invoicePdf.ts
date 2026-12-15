@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import { type InvoiceData, totals } from "@/lib/cii";
 
 // PDF lisible de la facture (copie envoyée par mail au client). La version officielle est le XML transmis par Super PDP.
@@ -18,6 +18,12 @@ export async function invoicePdf(inv: InvoiceData): Promise<Uint8Array> {
     const f = o.b ? bold : font, size = o.size ?? 10, txt = safe(s);
     page.drawText(txt, { x: o.right ? x - f.widthOfTextAtSize(txt, size) : x, y, size, font: f, color: o.color ?? rgb(0, 0, 0) });
   };
+
+  // Facture pas encore émise : aperçu non valable
+  if (inv.draft) {
+    page.drawText("BROUILLON", { x: 120, y: 330, size: 90, font: bold, color: rgb(0.85, 0.85, 0.85), rotate: degrees(35), opacity: 0.5 });
+    page.drawText("Aperçu - facture non émise, non valable", { x: 50, y: 30, size: 9, font: bold, color: rgb(0.8, 0.2, 0.1) });
+  }
 
   // Logo en haut à droite (PNG ou JPG) ; s'il ne se charge pas, la facture part quand même
   let top = 780;
