@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { Discount, InvoiceData, Line, Party, totals } from "@/lib/cii";
+import { Discount, InvoiceData, IBAN_HOLDER, Line, Party, totals } from "@/lib/cii";
 import { invoicePdf } from "@/lib/invoicePdf";
 import { sendGmail } from "@/lib/google";
 import { mailAccount } from "@/lib/notify";
@@ -29,6 +29,8 @@ export async function quoteData(id: string): Promise<InvoiceData> {
     lines: parse<Line[]>(q.lines, []),
     vatRate: s.vatRate,
     vatNote: s.vatNote,
+    iban: s.iban,
+    ibanHolder: IBAN_HOLDER,
     note: q.note,
     discount: q.discount ? parse<Discount | undefined>(q.discount, undefined) : undefined,
     logo: s.logo,

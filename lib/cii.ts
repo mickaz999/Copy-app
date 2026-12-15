@@ -25,6 +25,7 @@ export type InvoiceData = {
   vatRate: number; // 0 = franchise en base de TVA (micro-entreprise)
   vatNote: string; // mention d'exonération, ex. « TVA non applicable, art. 293 B du CGI »
   iban?: string;
+  ibanHolder?: string; // titulaire du compte, affiché avec l'IBAN
   note?: string;
   logo?: string; // URL d'image, utilisée seulement sur le PDF
   discount?: Discount; // remise sur le total
@@ -157,3 +158,6 @@ ${remise > 0 ? `    <ram:SpecifiedTradeAllowanceCharge>
 </rsm:CrossIndustryInvoice>
 `;
 }
+
+// Titulaire du compte bancaire affiché avec l'IBAN sur les devis et factures
+export const IBAN_HOLDER = "Mickaël Martino";

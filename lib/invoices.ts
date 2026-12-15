@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { Discount, InvoiceData, InvoiceKind, Line, Party, Prepaid, buildCii, totals } from "@/lib/cii";
+import { Discount, InvoiceData, InvoiceKind, Line, Party, Prepaid, IBAN_HOLDER, buildCii, totals } from "@/lib/cii";
 import { invoicePdf } from "@/lib/invoicePdf";
 import { validateInvoice } from "@/lib/superpdp";
 import { sendGmail } from "@/lib/google";
@@ -45,6 +45,7 @@ export async function invoiceData(id: string): Promise<InvoiceData> {
     vatRate: s.vatRate,
     vatNote: s.vatNote,
     iban: s.iban,
+    ibanHolder: IBAN_HOLDER,
     note: inv.note,
     discount: inv.discount ? parse<Discount | undefined>(inv.discount, undefined) : undefined,
     logo: s.logo,
@@ -143,7 +144,7 @@ async function mailInvoice(d: InvoiceData) {
     ],
     amountLabel: credit ? "Montant de l'avoir" : "Montant à régler",
     amount,
-    rows: credit ? [["Date", d.date.split("-").reverse().join("/")]] : [["À régler avant le", until], ...(d.iban ? ([["Virement (IBAN)", d.iban]] as [string, string][]) : [])],
+    rows: credit ? [["Date", d.date.split("-").reverse().join("/")]] : [["À régler avant le", until], ...(d.iban ? ([["Virement (IBAN)", d.iban], ["Titulaire du compte", d.ibanHolder || ""]] as [string, string][]) : [])],
     outro: [credit ? "Une question ? Réponds simplement à ce mail." : "Une question sur la facture ? Réponds simplement à ce mail, on te répond vite."],
     signature: "Coralie & Mickaël · Maderino Production",
   });

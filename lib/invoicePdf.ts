@@ -38,7 +38,7 @@ export async function invoicePdf(inv: InvoiceData): Promise<Uint8Array> {
     let y = 710;
     t(title, x, y, { size: 8, color: grey }); y -= 15;
     t(p.name, x, y, { b: true }); y -= 13;
-    for (const l of [p.address, `${p.zip} ${p.city}`, `SIREN ${p.siren}`, p.vat ? `TVA ${p.vat}` : "", p.email ?? "", p.phone ? `Tél. ${p.phone}` : ""].filter(Boolean)) { t(l, x, y); y -= 13; }
+    for (const l of [p.address, `${p.zip} ${p.city}`, p.siren ? `SIREN ${p.siren}` : "", p.vat ? `TVA ${p.vat}` : "", p.email ?? "", p.phone ? `Tél. ${p.phone}` : ""].filter(Boolean)) { t(l, x, y); y -= 13; }
   };
   block("ÉMETTEUR", inv.seller, 50);
   block("CLIENT", inv.buyer, 320);
@@ -82,8 +82,12 @@ export async function invoicePdf(inv: InvoiceData): Promise<Uint8Array> {
     t(`Devis valable jusqu'au ${fr(inv.dueDate)}.`, 50, fy, { size: 9, color: grey }); fy -= 13;
     const pct = inv.depositPct ?? 0;
     if (pct > 0) {
-      t(`Devis validé à réception de l'acompte de ${pct} % (${eur((totals(inv).ttc * pct) / 100)}), solde à la livraison.`, 50, fy, { size: 9, b: true }); fy -= 13;
-      t("Une facture d'acompte puis une facture de solde seront émises.", 50, fy, { size: 9, color: grey });
+      // Sur deux lignes : la colonne de gauche s'arrête avant le cadre « Bon pour accord » (x = 320)
+      t(`Devis validé à réception de l'acompte de ${pct} %`, 50, fy, { size: 9, b: true }); fy -= 12;
+      t(`(${eur((totals(inv).ttc * pct) / 100)}), solde à la livraison.`, 50, fy, { size: 9, b: true }); fy -= 13;
+      t("Une facture d'acompte puis une facture de solde", 50, fy, { size: 9, color: grey }); fy -= 12;
+      t("seront émises.", 50, fy, { size: 9, color: grey }); fy -= 14;
+      if (inv.iban) { t("Acompte à régler par virement :", 50, fy, { size: 9, b: true }); fy -= 12; t(`IBAN : ${inv.iban}`, 50, fy, { size: 9 }); fy -= 12; if (inv.ibanHolder) t(`Titulaire : ${inv.ibanHolder}`, 50, fy, { size: 9 }); }
     } else t("Une facture sera émise après acceptation du devis.", 50, fy, { size: 9, color: grey });
     return doc.save();
   }
@@ -91,7 +95,7 @@ export async function invoicePdf(inv: InvoiceData): Promise<Uint8Array> {
     t(inv.credited ? `Cet avoir annule ou corrige la facture ${inv.credited.number} du ${fr(inv.credited.date)}.` : "Avoir.", 50, fy, { b: true });
     return doc.save();
   }
-  if (inv.iban) { t(`Paiement par virement - IBAN : ${inv.iban}`, 50, fy, { b: true }); fy -= 15; }
+  if (inv.iban) { t(`Paiement par virement - IBAN : ${inv.iban}`, 50, fy, { b: true }); fy -= 15; if (inv.ibanHolder) { t(`Titulaire : ${inv.ibanHolder}`, 50, fy); fy -= 15; } }
   for (const l of [
     `Paiement au plus tard le ${fr(inv.dueDate)}. Pas d'escompte pour paiement anticipé.`,
     "Pénalités de retard : 3 fois le taux d'intérêt légal. Indemnité forfaitaire pour frais de recouvrement : 40 €.",
