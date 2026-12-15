@@ -513,7 +513,7 @@ export default function Planning() {
   };
   // Créneaux des tâches à horaire du jour (+ 10 min de pause après chacune)
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
-    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
+    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || (!isAuto(t) && occurrences(t, k).includes(k))))
       .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
       .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && onDay(t, k)).flatMap((t) => segsOn(t, k))
         .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
