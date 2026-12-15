@@ -33,7 +33,7 @@ export async function autoPlaceToday(): Promise<number> {
   if (!cands.length) return 0;
 
   // Événements du jour, en heure de Paris
-  const { events } = await getEvents(new Date(from.getTime() - 864e5), new Date(to.getTime() + 864e5));
+  const { events } = await getEvents(new Date(from.getTime() - 864e5), new Date(to.getTime() + 864e5), false, true);
   const evs: BusyEvent[] = events.map((e) => (e.allDay ? e : { ...e, start: wall(new Date(e.start)) + "Z", end: wall(new Date(e.end)) + "Z" }));
   // Déjà occupé : tâches à horaire et créneaux calés de tous les projets ce jour-là (+ 10 min de pause)
   const all = await db.task.findMany({ where: { status: { not: "done" }, date: { lt: to } } });
