@@ -94,7 +94,7 @@ export default function Reglages() {
 
       <section className="settings-card">
         <div className="sc-head"><Smartphone size={18} /> <h3>Notifications sur cet appareil</h3></div>
-        {!info.pushReady && <p className="muted">Les notifications ne sont pas encore activées côté serveur : il manque les clés <b>VAPID_PUBLIC_KEY</b> et <b>VAPID_PRIVATE_KEY</b> dans Vercel.</p>}
+        {!info.pushReady && <p className="muted">Les notifications ne sont pas encore activées côté serveur : il manque les clés <b>VAPID_PUBLIC_KEY</b> et <b>VAPID_PRIVATE_KEY</b> dans Netlify.</p>}
         {info.pushReady && needsInstall && (
           <div className="install-steps">
             <p>Sur iPhone, les notifications ne marchent que si l&apos;app est sur l&apos;écran d&apos;accueil :</p>
@@ -193,7 +193,7 @@ export default function Reglages() {
 
       {!info.cronReady && (
         <section className="settings-card warn">
-          <p>Les envois automatiques ne sont pas encore programmés : il manque <b>CRON_SECRET</b> dans Vercel.</p>
+          <p>Les envois automatiques ne sont pas encore programmés : il manque <b>CRON_SECRET</b> dans Netlify.</p>
         </section>
       )}
     </div>

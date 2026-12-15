@@ -174,7 +174,7 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
       {agency && <p className="muted">Les commentaires laissés sur Frame.io par l&apos;agence arrivent en tâches « Modifs » dans le Planning.</p>}
       {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`} onClick={() => setMsg(null)}>{msg.text}</div>}
 
-      {info && !info.configured && <section className="settings-card warn"><p>Il manque <b>FRAMEIO_CLIENT_ID</b> et <b>FRAMEIO_CLIENT_SECRET</b> dans les variables Vercel.</p></section>}
+      {info && !info.configured && <section className="settings-card warn"><p>Il manque <b>FRAMEIO_CLIENT_ID</b> et <b>FRAMEIO_CLIENT_SECRET</b> dans les variables Netlify.</p></section>}
       {info?.configured && !info.connected && (
         <section className="settings-card">
           <div className="sc-head"><Clapperboard size={18} /> <h3>Frame.io</h3></div>

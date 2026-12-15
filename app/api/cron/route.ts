@@ -9,7 +9,7 @@ import { purgeExpiredDrops, purgeR2, snapshotR2 } from "@/lib/r2jobs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-// Appelé par Vercel (tous les jours) et par cron-job.org (toutes les 5 min)
+// Appelé par Netlify (tous les jours, netlify/functions/daily-cron) et par cron-job.org (toutes les 5 min)
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const url = new URL(req.url);

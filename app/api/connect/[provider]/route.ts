@@ -8,7 +8,7 @@ export async function GET(req: Request, { params }: { params: { provider: string
   const p = params.provider as Provider;
   const c = PROVIDERS[p];
   if (!c) return new Response("Inconnu", { status: 404 });
-  if (!c.clientId()) return new Response(`Identifiants ${p} manquants dans les variables Vercel`, { status: 500 });
+  if (!c.clientId()) return new Response(`Identifiants ${p} manquants dans les variables Netlify`, { status: 500 });
   const state = crypto.randomUUID();
   const url = new URL(c.authorize);
   url.search = new URLSearchParams({

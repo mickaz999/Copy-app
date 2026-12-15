@@ -1949,7 +1949,7 @@ function CalendarsModal({ notice, onClose }: { notice: string; onClose: () => vo
         <div className="section-title">Google Agenda <span className="muted">· lecture et écriture</span></div>
         {google && !google.configured && (
           <div className="muted">
-            La connexion Google n'est pas encore activée : il manque <b>GOOGLE_CLIENT_ID</b> et <b>GOOGLE_CLIENT_SECRET</b> dans les variables d'environnement Vercel.
+            La connexion Google n'est pas encore activée : il manque <b>GOOGLE_CLIENT_ID</b> et <b>GOOGLE_CLIENT_SECRET</b> dans les variables d'environnement Netlify.
           </div>
         )}
         {google?.accounts.map((a) => (
