@@ -1,5 +1,5 @@
-// Cron quotidien : appelle /api/cron chaque jour à 6h UTC.
-// Nécessite la variable CRON_SECRET dans Netlify.
+// Remplace le cron de vercel.json sur Netlify : appelle /api/cron chaque jour à 6h UTC.
+// Nécessite la variable CRON_SECRET dans Netlify (la même que sur Vercel).
 import type { Config } from "@netlify/functions";
 
 export default async () => {

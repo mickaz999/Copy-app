@@ -34,7 +34,6 @@ export async function invoiceData(id: string): Promise<InvoiceData> {
   const orig = inv.kind === "credit" && inv.refId ? await db.invoice.findUnique({ where: { id: inv.refId } }) : null;
   return {
     kind: (inv.kind as InvoiceKind) || "standard",
-    draft: inv.status === "draft",
     credited: orig ? { number: orig.number, date: day(orig.date) } : undefined,
     prepaid,
     number: inv.number,

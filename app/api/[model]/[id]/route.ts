@@ -43,19 +43,13 @@ async function spawnNext(t: Awaited<ReturnType<typeof db.task.findUniqueOrThrow>
   const next = nextDate(start, t.repeat);
   if (!next || (t.repeatUntil && next > t.repeatUntil.toISOString().slice(0, 10))) return false;
   const span = t.endDate ? daysBetween(start, t.endDate.toISOString()) : 0;
-  // Horaire posé par l'app (pas choisi à la main) : la suivante ne le garde pas, seuls ses blocs sont réservés
-  // et le placement auto la cale là où il y a de la place. Un horaire forcé à la main est gardé.
-  let props: Record<string, unknown> = {};
-  try { props = JSON.parse(t.props || "{}"); } catch { props = {}; }
-  const keepTime = props.__auto !== true;
-  delete props.__auto; delete props.__slots; delete props.__alloc;
   const [created] = await db.$transaction([
     db.task.create({
       data: {
-        title: t.title, notes: t.notes, category: t.category, props: JSON.stringify(props), status: "todo",
+        title: t.title, notes: t.notes, category: t.category, props: t.props, status: "todo",
         // Sous-tâches reprises, toutes décochées, pour la prochaine occurrence
         subtasks: JSON.stringify(JSON.parse(t.subtasks || "[]").map((s: { done: boolean; deliveryId?: string }) => ({ ...s, done: false, deliveryId: undefined }))),
-        startTime: keepTime ? t.startTime : "", endTime: keepTime ? t.endTime : "",
+        startTime: t.startTime, endTime: t.endTime,
         repeat: t.repeat, repeatUntil: t.repeatUntil,
         date: new Date(next), endDate: span > 0 ? new Date(addDaysISO(next, span)) : null,
       },

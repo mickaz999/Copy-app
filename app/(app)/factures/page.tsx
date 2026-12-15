@@ -175,22 +175,6 @@ export default function Factures() {
     setBusy(false);
   }
 
-  // Générer depuis la liste : la facture est émise et bloquée, puis mail au client ou PDF ouvert pour l'envoyer soi-même
-  async function emitRow(i: Inv) {
-    const mail = parse<Buyer>(i.buyer, EMPTY_BUYER).email.trim();
-    const what = i.kind === "credit" ? "l'avoir" : "la facture";
-    if (!confirm(mail ? `Générer ${what} ${i.number} et l'envoyer à ${mail} ? Elle ne pourra plus être modifiée.` : `Générer ${what} ${i.number} ? Elle sera bloquée (plus modifiable) et le PDF s'ouvre pour que tu l'envoies toi-même.`)) return;
-    const tab = mail ? null : window.open("", "_blank");
-    setMsg("");
-    const res = await fetch(`/api/invoices/${i.id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: true }) });
-    const b = await res.json().catch(() => ({}));
-    if (!res.ok) { tab?.close(); alert(b.error || "Génération impossible."); setMsg(b.error || ""); load(); return; }
-    if (tab) tab.location.href = `/api/invoices/${i.id}/pdf`;
-    else if (!b.mailed) window.open(`/api/invoices/${i.id}/pdf`, "_blank");
-    setMsg(b.mailed ? `${i.number} générée et envoyée à ${mail} ✓` : `${i.number} générée et bloquée ✓ Le PDF s'est ouvert, tu peux l'envoyer toi-même.`);
-    load();
-  }
-
   async function markPaid(i: Inv) {
     const d = prompt("Date d'encaissement (AAAA-MM-JJ)", isoDay(new Date()));
     if (!d) return;
@@ -239,11 +223,10 @@ export default function Factures() {
                 <td>{i.kind && i.kind !== "standard" && <span className="tag" style={{ marginRight: 6 }}>{KIND[i.kind]}</span>}{cancelled(i) ? <span className="tag neg">Annulée</span> : <span className="tag">{STATUS[i.status]}</span>}{i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <span className={`tag ${i.deposited ? "" : "neg"}`} style={{ marginLeft: 6 }}>{i.deposited ? "déposée" : "à déposer"}</span>}{i.error && <span className="tag neg" style={{ marginLeft: 6 }} title={i.error}>erreur</span>}</td>
                 <td className="num">{cancelled(i) ? <>{eur(0)}<div className="muted small" style={{ textDecoration: "line-through" }}>{eur(dueOf(i))}</div></> : eur((i.kind === "credit" && dueOf(i) ? -1 : 1) * dueOf(i))}</td>
                 <td onClick={(e) => e.stopPropagation()}><div className="inv-actions">
-                  <a className="ghost small" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> {i.status === "draft" ? "Aperçu" : "PDF"}</a>
+                  <a className="ghost small" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> PDF</a>
                   {cancelled(i) && creditsOf(i).filter((x) => x.status !== "draft").map((x) => <a key={x.id} className="ghost small" href={`/api/invoices/${x.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> Avoir {x.number}</a>)}
                   {i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <a className="ghost small" href={`/api/invoices/${i.id}/xml`} title="Fichier officiel à déposer sur Super PDP"><FileCode size={14} /> Fichier</a>}
                   {i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <label className="check small" title="Déposée sur Super PDP"><input type="checkbox" checked={i.deposited} onChange={async (e) => { await api(`invoices/${i.id}`, "PATCH", { deposited: e.target.checked }); load(); }} /> Déposée</label>}
-                  {i.status === "draft" && <button className="ghost small" onClick={() => emitRow(i)}>{parse<Buyer>(i.buyer, EMPTY_BUYER).email ? <><Send size={14} /> Générer et envoyer</> : <><FileDown size={14} /> Générer le PDF</>}</button>}
                   {i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).email && <button className="ghost small" title="Renvoyer le mail au client" onClick={() => resend(i)}><Send size={14} /> Renvoyer</button>}
                   {i.status === "sent" && !cancelled(i) && <button className="ghost small" onClick={() => markPaid(i)}><CircleCheck size={14} /> {i.kind === "credit" ? "Remboursé" : "Payée"}</button>}
                   {i.status !== "draft" && i.kind !== "credit" && !cancelled(i) && <button className="ghost small" onClick={() => makeCredit(i)}><Undo2 size={14} /> Faire un avoir</button>}

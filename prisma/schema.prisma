@@ -3,7 +3,7 @@ generator client {
 }
 
 // Base Postgres (Neon). La même URL sert en local et en ligne :
-// colle-la dans DATABASE_URL (.env en local, réglages Netlify en ligne).
+// colle-la dans DATABASE_URL (.env en local, réglages Vercel en ligne).
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

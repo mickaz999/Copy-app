@@ -7,7 +7,7 @@ import FramePicker, { FrameFile } from "@/components/FramePicker";
 import ClientPick from "@/components/ClientPick";
 import { PropValue, Prop, PropType, PROP_TYPES, PROP_ICONS, nextOptionColor } from "@/components/TaskProps";
 import { PUBLIC_URL, deliveryUrl } from "@/lib/site";
-import { ALLOC_PROP, BLOCKS_PROP, DEADLINE_PROP, DEFAULT_OFFS, DEFAULT_STREAM, marginLeft, offsInWeek, projectState, taskDeadline, workWindow, type OffKind, type ProjectState, blocksMinutes, estimateFinish, findSlot, nextFreeSlots, fmtBlocks, freeBlocks, roundQuarter, streamReserve, subsBlocks, taskAlloc, taskBlocks, totalBlocks, workTime, type BlockConfig, type BusyEvent } from "@/lib/blocks";
+import { ALLOC_PROP, BLOCKS_PROP, DEADLINE_PROP, DEFAULT_OFFS, DEFAULT_STREAM, marginLeft, offsInWeek, projectState, taskDeadline, workWindow, type OffKind, type ProjectState, blocksMinutes, estimateFinish, findSlot, fmtBlocks, freeBlocks, roundQuarter, streamReserve, subsBlocks, taskAlloc, taskBlocks, totalBlocks, workTime, type BlockConfig, type BusyEvent } from "@/lib/blocks";
 import { STREAM_CHOICES, fmtStream } from "@/components/BlockSettingsCard";
 
 type Task = { id: string; title: string; notes: string; status: string; category: string; date: string | null; endDate: string | null; startTime: string; endTime: string; props: string; subtasks?: string; deliveryId?: string; repeat: string; repeatUntil: string | null; repeatSpawned?: boolean };
@@ -49,8 +49,6 @@ type OffCheck = {
   projects: { t: Task; d: { plan: string; client: string }; alloc: Record<string, number>; last: string | null; state: ProjectState; left: number }[];
   blocked: boolean; alternatives: { k: string; kind: OffKind }[];
 };
-// « mar. 16 déc. » pour les dispos proposées
-const dispoDay = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 const SLOTS_PROP = "__slots"; // horaires d'un projet sur plusieurs jours : { "YYYY-MM-DD": { start, end } }
 // Un créneau = un morceau du projet ; avec des sous-tâches minutées, un créneau par sous-tâche (sub = son id)
 type Slot = { start: string; end: string; sub?: string; blocks?: number };
@@ -509,13 +507,13 @@ export default function Planning() {
   const nowMin = (k: string) => (k === today ? new Date().getHours() * 60 + new Date().getMinutes() : 0);
   const dayEvents = (k: string) => {
     const a = new Date(k + "T00:00"), b = new Date(a.getTime() + 864e5);
-    return api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}&busy=1`).then((r) => r.events);
+    return api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`).then((r) => r.events);
   };
   // Créneaux des tâches à horaire du jour (+ 10 min de pause après chacune)
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
-    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || (!isAuto(t) && occurrences(t, k).includes(k))))
+    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || occurrences(t, k).includes(k)))
       .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
-      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && onDay(t, k)).flatMap((t) => segsOn(t, k))
+      .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done").flatMap((t) => segsOn(t, k))
         .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
   // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
   async function slotsFor(alloc: Record<string, number>, except: string | undefined, cfg = blockCfg!, subs: Sub[] = []) {
@@ -528,13 +526,8 @@ export default function Planning() {
       const pieces: { sub?: string; blocks: number }[] = [];
       if (!queue.length) pieces.push({ blocks: room });
       while (queue.length && room > 0) {
-        const q = queue[0];
-        let take = Math.min(q.left, room);
-        if (take < q.left) { // découpage : morceaux d'au moins 1 bloc, reste compris ; moins d'un bloc = indivisible
-          if (q.left < 1) break;
-          if (q.left - take < 1) take = Math.round((q.left - 1) * 4) / 4;
-          if (take < 1) break;
-        }
+        const q = queue[0], take = Math.min(q.left, room);
+        if (take < Math.min(1, q.left)) break; // pas de morceau de moins d'un bloc
         pieces.push({ sub: q.sub, blocks: take });
         q.left -= take; room -= take;
         if (q.left <= 0) queue.shift();
@@ -604,42 +597,11 @@ export default function Planning() {
   }
   const longEvs = useRef<{ at: number; evs: BusyEvent[] } | null>(null);
   async function horizonEvents() {
-    if (longEvs.current && Date.now() - longEvs.current.at < 30000) return longEvs.current.evs;
+    if (longEvs.current && Date.now() - longEvs.current.at < 120000) return longEvs.current.evs;
     const a = new Date(today + "T00:00"), b = new Date(a.getTime() + 150 * 864e5);
-    const evs = (await api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}&busy=1`)).events;
+    const evs = (await api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`)).events;
     longEvs.current = { at: Date.now(), evs }; return evs;
   }
-  // Tout ce qui est déjà occupé un jour donné par les tâches (horaires + créneaux calés), sauf `except`
-  const busyOn = (except?: string) => (k: string) => timedBusy(k, new Set(except ? [except] : []));
-
-  // ── Prochaine dispo pour bosser (au moins 1 bloc libre) ──
-  const [nextDispo, setNextDispo] = useState<{ day: string; start: string; free: number } | null | undefined>(undefined);
-  useEffect(() => {
-    if (!blockCfg) return;
-    let stop = false;
-    horizonEvents().then((evs) => {
-      if (stop) return;
-      const [s] = nextFreeSlots({ fromDay: today, minutes: blocksMinutes(1), events: evs, cfg: blockCfg, taskBusy: busyOn(), notBefore: nowMin, count: 1, perDay: 1, horizon: 30 });
-      setNextDispo(s ? { day: s.day, start: s.start, free: Math.max(0, roundQuarter(freeBlocks(s.day, evs, blockCfg) - usedOn(s.day))) } : null);
-    }).catch(() => {});
-    return () => { stop = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockCfg, tasks, events]);
-
-  // ── Créneaux libres proposés dans la fenêtre d'une tâche, selon sa durée en blocs ──
-  const [suggest, setSuggest] = useState<{ day: string; start: string; end: string }[] | null>(null);
-  const editMin = edit && !edit.endDate ? blocksMinutes(totalBlocks(edit)) : 0;
-  useEffect(() => {
-    if (!blockCfg || !edit || !editMin) { setSuggest(null); return; }
-    let stop = false;
-    horizonEvents().then((evs) => {
-      if (stop) return;
-      const from = edit.date && edit.date.slice(0, 10) > today ? edit.date.slice(0, 10) : today;
-      setSuggest(nextFreeSlots({ fromDay: from, minutes: editMin, events: evs, cfg: blockCfg, taskBusy: busyOn(edit.id), notBefore: nowMin, count: 6, perDay: 2, horizon: 30 }));
-    }).catch(() => setSuggest([]));
-    return () => { stop = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockCfg, !!edit, edit?.id, editMin, edit?.date]);
   // Projets calés (délai client) : où en serait la fin avec ces réglages ? Les blocs passés sont considérés faits.
   function replanProjects(c: BlockConfig, evs: BusyEvent[], only?: string) {
     return tasks.filter((t) => t.status !== "done" && taskDeadline(t.props) && taskAlloc(t.props))
@@ -810,14 +772,12 @@ export default function Planning() {
     const t = tasks.find((x) => x.id === id);
     if (!t) return;
     const s0 = day(t), e0 = endDay(t);
-    // Tâche calée déplacée à la main : ses anciens créneaux ne valent plus (à recaler)
-    const reset: Partial<Task> = slotted(t) ? (() => { const p = propsOf(t); delete p[SLOTS_PROP]; delete p[ALLOC_PROP]; delete p[AUTO_PROP]; return { props: JSON.stringify(p) }; })() : {};
     if (s0 && e0) {
       const diff = Math.round((Date.parse(k) - Date.parse(s0)) / 864e5);
       const e = new Date(Date.parse(e0) + diff * 864e5).toISOString().slice(0, 10);
-      return move(id, { date: k, endDate: e, ...reset });
+      return move(id, { date: k, endDate: e });
     }
-    move(id, { date: k, ...reset });
+    move(id, { date: k });
   }
 
   const editRef = edit;
@@ -826,14 +786,8 @@ export default function Planning() {
     if (!edit?.title?.trim()) { if (override) setEdit(override); return; }
     const endDate = edit.date && edit.endDate && edit.endDate > edit.date ? edit.endDate : null;
     const hasTime = !!(edit.date && !endDate && edit.startTime);
-    // Dates changées à la main sur une tâche calée : ses anciens créneaux ne valent plus (à recaler)
-    const old = edit.id ? tasks.find((t) => t.id === edit.id) : undefined;
-    let props = edit.props;
-    if (old && slotted(old) && ((edit.date || "").slice(0, 10) !== (old.date ?? "").slice(0, 10) || (endDate ?? "").slice(0, 10) !== (old.endDate ?? "").slice(0, 10)) && JSON.stringify(slotsOf(edit)) === JSON.stringify(slotsOf(old))) {
-      const p = propsOf(edit); delete p[SLOTS_PROP]; delete p[ALLOC_PROP]; delete p[AUTO_PROP]; props = JSON.stringify(p);
-    }
     const body = {
-      ...edit, props, date: edit.date || null, endDate,
+      ...edit, date: edit.date || null, endDate,
       startTime: hasTime ? edit.startTime : "",
       endTime: hasTime && edit.endTime && edit.endTime > edit.startTime! ? edit.endTime : "",
     };
@@ -891,16 +845,13 @@ export default function Planning() {
   // ---- Barres continues pour ce qui dure plusieurs jours ----
   // Tâche avec un horaire : placée dans la grille des heures (vue jours)
   const timed = (t: Task) => !!t.startTime && !t.endDate;
-  const slotted = (t: Task) => Object.keys(slotsOf(t)).length > 0;
-  // Entièrement dans la grille : chaque jour de sa répartition a son créneau
-  const fullySlotted = (t: Task) => { const a = Object.keys(taskAlloc(t.props) ?? slotsOf(t)); return slotted(t) && a.every((k) => onDay(t, k) && segsOn(t, k).length > 0); };
   const multiTask = (t: Task) => { const s0 = day(t), e0 = endDay(t); return !!(s0 && e0 && e0 > s0); };
   const evLast = (e: Ev) => (e.allDay ? isoDay(addDays(new Date(e.end + "T00:00"), -1)) : isoDay(new Date(e.start)));
   const multiEvent = (e: Ev) => e.allDay && evLast(e) > e.start;
   type Span = { key: string; s: number; e: number; lane: number; head: boolean; tail: boolean; task?: Task; ev?: Ev; ghost?: boolean };
 
   // Place les éléments sur plusieurs jours en lignes (« voies ») sans chevauchement
-  function layoutSpans(keys: string[], opts: { tasks?: boolean; events?: boolean; skipSlotted?: boolean }) {
+  function layoutSpans(keys: string[], opts: { tasks?: boolean; events?: boolean }) {
     const first = keys[0], last = keys[keys.length - 1];
     const items: Omit<Span, "lane">[] = [];
     const add = (key: string, from: string, to: string, extra: Partial<Span>) => {
@@ -911,7 +862,7 @@ export default function Planning() {
     };
     if (opts.events) events.filter(multiEvent).forEach((e) => add(`e-${e.id}`, e.start, evLast(e), { ev: e }));
     if (opts.tasks) {
-      onCal.filter((t) => multiTask(t) && !(opts.skipSlotted && fullySlotted(t))).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
+      onCal.filter(multiTask).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
       // Prochaines occurrences d'une tâche répétitive sur plusieurs jours : même durée, en pointillé
       onCal.filter((t) => multiTask(t) && t.repeat && !t.repeatSpawned).forEach((t) => {
         const len = Math.round((Date.parse(endDay(t)!) - Date.parse(day(t)!)) / 864e5);
@@ -1048,15 +999,6 @@ export default function Planning() {
         <button className="pl-ev" onClick={() => newEvent(today)}><Plus size={16} /> Événement</button>
         <button className="primary" onClick={() => newTask(null)}><Plus size={16} /> Nouvelle tâche</button>
       </div>
-      {nextDispo !== undefined && (
-        <div className="next-dispo">
-          <Clock size={15} />
-          {nextDispo ? (
-            <span>Prochaine dispo pour bosser : <b>{nextDispo.day === today ? "aujourd'hui" : dispoDay(nextDispo.day)} vers {nextDispo.start.replace(":", " h ")}</b>
-              <span className="muted"> · environ {fmtBlocks(nextDispo.free)} bloc{nextDispo.free > 1 ? "s" : ""} libre{nextDispo.free > 1 ? "s" : ""} ce jour-là</span></span>
-          ) : <span className="muted">Aucune dispo d&apos;au moins 1 bloc dans les 30 prochains jours.</span>}
-        </div>
-      )}
 
       {notice && !showCals && <div className="notice" onClick={() => setNotice("")}>{notice} <X size={13} /></div>}
       {calErrors.length > 0 && (
@@ -1218,7 +1160,7 @@ export default function Planning() {
                         </div>
                       );
                     })}
-                    {onCal.filter((t) => onDay(t, k)).flatMap((t) => segsOn(t, k).map((sl, idx) => {
+                    {onCal.filter((t) => onDay(t, k) || segsOn(t, k).length).flatMap((t) => segsOn(t, k).map((sl, idx) => {
                       const s0 = toHours(sl.start), e0 = toHours(sl.end), done = segDone(t, sl), id = `${t.id}@${k}@${idx}`;
                       return (
                         <div key={id} className={`wk-event task-event movable ${done ? "done" : t.status} ${drag?.id === id ? "dragging" : ""}`} style={{ top: Math.max(0, (s0 - HOUR_START) * HOUR_PX), height: Math.max(22, (e0 - s0) * HOUR_PX), ...catStyle(t) }}
@@ -1243,7 +1185,7 @@ export default function Planning() {
             </div>
             {(() => {
               const keys = days.map(isoDay);
-              const { spans, lanes, depth } = layoutSpans(keys, { tasks: true, skipSlotted: true }); // calées en créneaux : déjà dans la grille
+              const { spans, lanes, depth } = layoutSpans(keys, { tasks: true });
               // Barres en bloc : chaque ligne prend la hauteur de sa tâche la plus longue (titre + sous-tâches)
               const laneH = Array.from({ length: lanes }, (_, l) => 30 + Math.max(0, ...spans.filter((sp) => sp.lane === l && sp.task).map((sp) => subsOf(sp.task!).length)) * 18);
               const lead = (n: number) => laneH.slice(0, n).reduce((a, h) => a + h + 8, 0) - 2;
@@ -1254,7 +1196,7 @@ export default function Planning() {
                     <div key={k} className={`wk-cell ${over === k ? "over" : ""}`} style={{ gridColumn: ci + 2 }} onClick={() => newTask(k)} {...dropProps(k)}>
                       {depth[ci] > 0 && <div style={{ height: lead(depth[ci]), flexShrink: 0 }} />}
                       {k === today && lateTasks.filter((t) => !multiTask(t) || !onDay(t, k)).map((t) => <TaskChip key={`late-${t.id}`} t={t} late />)}
-                      {onCal.filter((t) => !multiTask(t) && !timed(t) && !segsOn(t, k).length && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
+                      {onCal.filter((t) => !multiTask(t) && !timed(t) && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
                       {ghostsOn(k).map((t) => (
                         <div key={`g-${t.id}`} className="chip task ghost" title={`${t.title} · ${REPEATS[t.repeat]}`} onClick={(e) => { e.stopPropagation(); setViewing(t); }}>
                           <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.startTime && `${t.startTime} `}{t.title}</span>
@@ -1590,31 +1532,12 @@ export default function Planning() {
                   }}><Clock size={13} /> Placer dans ma journée</button>
               )}
               {placeMsg && <span className="neg small">{placeMsg}</span>}
-
               {edit.date && (
                 <label className="check">
                   <input id="task-has-repeat" type="checkbox" checked={!!edit.repeat} onChange={(e) => setEdit({ ...edit, repeat: e.target.checked ? "weekly" : "", repeatUntil: e.target.checked ? edit.repeatUntil : null })} /> Répéter
                 </label>
               )}
             </div>
-            {!edit.endDate && editMin > 0 && suggest && (
-              <div className="slot-suggest">
-                <span className="muted small">Créneaux libres pour {fmtBlocks(totalBlocks(edit))} bloc{totalBlocks(edit) > 1 ? "s" : ""} (≈ {workTime(totalBlocks(edit))})</span>
-                {suggest.length ? (
-                  <div className="slot-chips">
-                    {suggest.map((s) => {
-                      const on = edit.date?.slice(0, 10) === s.day && edit.startTime === s.start;
-                      return (
-                        <button key={s.day + s.start} type="button" className={`ghost small ${on ? "on" : ""}`}
-                          onClick={() => { setPlaceMsg(""); setEdit({ ...edit, date: s.day, endDate: null, startTime: s.start, endTime: s.end, props: JSON.stringify({ ...propsOf(edit), [AUTO_PROP]: true }) }); }}>
-                          {s.day === today ? "Aujourd'hui" : dispoDay(s.day)} · {s.start}–{s.end}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : <span className="muted small">Aucun créneau assez long dans les 30 prochains jours.</span>}
-              </div>
-            )}
             {edit.date && (
               <div className="row">
                 <label>{edit.endDate ? "Début" : "Date"}<input id="task-date" type="date" value={edit.date ?? ""} onChange={(e) => e.target.value && setEdit({ ...edit, date: e.target.value, endDate: edit.endDate && edit.endDate < e.target.value ? e.target.value : edit.endDate })} /></label>
@@ -1949,7 +1872,7 @@ function CalendarsModal({ notice, onClose }: { notice: string; onClose: () => vo
         <div className="section-title">Google Agenda <span className="muted">· lecture et écriture</span></div>
         {google && !google.configured && (
           <div className="muted">
-            La connexion Google n'est pas encore activée : il manque <b>GOOGLE_CLIENT_ID</b> et <b>GOOGLE_CLIENT_SECRET</b> dans les variables d'environnement Netlify.
+            La connexion Google n'est pas encore activée : il manque <b>GOOGLE_CLIENT_ID</b> et <b>GOOGLE_CLIENT_SECRET</b> dans les variables d'environnement Vercel.
           </div>
         )}
         {google?.accounts.map((a) => (
@@ -2368,18 +2291,15 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply, items }: {
   useEffect(() => {
     const a = new Date(from + "T00:00"), b = new Date(a.getTime() + 180 * 864e5);
     setEvs(null);
-    api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}&busy=1`).then((r) => setEvs(r.events)).catch(() => setEvs([]));
+    api<{ events: BusyEvent[] }>(`events?from=${a.toISOString()}&to=${b.toISOString()}`).then((r) => setEvs(r.events)).catch(() => setEvs([]));
   }, [from]);
   const long = (k: string) => new Date(k + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   const est = evs && estimateFinish({ total, start: from, events: evs, cfg, usedOn, share, margin, items });
-  // Date de début par défaut : le premier jour où il y a vraiment de la place (tant que tu ne l'as pas choisie)
-  const [touched, setTouched] = useState(false);
-  useEffect(() => { if (!touched && est?.first && est.first > from) setFrom(est.first); }, [touched, est?.first, from]);
   return (
     <div className="estimate">
       <div className="estimate-h"><CalendarCheck size={15} /> <b>Estimer la fin</b> <span className="muted small">{fmtBlocks(total)} bloc{total > 1 ? "s" : ""} à placer</span></div>
       <div className="estimate-opts">
-        <label>À partir du <input type="date" value={from} onChange={(e) => { if (e.target.value) { setTouched(true); setFrom(e.target.value); } }} /></label>
+        <label>À partir du <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label>Temps libre consacré
           <select value={share} onChange={(e) => setShare(Number(e.target.value))}>
             {[1, 0.75, 0.5, 0.25].map((v) => <option key={v} value={v}>{v * 100} %</option>)}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-const MAX = 4 * 1024 * 1024; // 4 Mo par fichier (limite des fonctions serveur, environ 4,5 Mo)
+const MAX = 4 * 1024 * 1024; // 4 Mo par fichier (Vercel refuse les envois de plus de 4,5 Mo)
 
 // Reçoit un fichier (vocal, image) et renvoie son identifiant
 export async function POST(req: Request) {

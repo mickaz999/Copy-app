@@ -29,15 +29,14 @@ async function fetchIcs(url: string, fresh: boolean) {
 const toOut = (t: any) => (t.isDate ? t.toString().slice(0, 10) : t.toJSDate().toISOString());
 
 // Événements de tous les agendas (iCal + Google) entre deux dates
-// all : aussi les agendas masqués (pour savoir ce qui est occupé, un RDV caché bloque quand même le créneau)
-export async function getEvents(from: Date, to: Date, fresh = false, all = false) {
+export async function getEvents(from: Date, to: Date, fresh = false) {
   const events: Event[] = [];
   const errors: string[] = [];
 
   // Tous les agendas sont chargés en parallèle
   const [icals, gcals] = await Promise.all([
     db.calendar.findMany(),
-    db.googleCal.findMany(all ? undefined : { where: { visible: true } }),
+    db.googleCal.findMany({ where: { visible: true } }),
   ]);
 
   const icalJobs = icals.map(async (cal) => {

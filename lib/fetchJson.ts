@@ -1,4 +1,4 @@
-// Lecture d'une réponse JSON robuste : si le serveur renvoie autre chose (délai dépassé, erreur de l'hébergeur),
+// Lecture d'une réponse JSON robuste : si le serveur renvoie autre chose (délai dépassé, erreur Vercel),
 // on réessaie une fois puis on affiche un message clair au lieu de « The string did not match the expected pattern »
 export async function fetchJson(url: string, init?: RequestInit, retry = 1): Promise<{ ok: boolean; status: number; j: any }> {
   try {

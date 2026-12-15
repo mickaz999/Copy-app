@@ -19,7 +19,7 @@ npm run dev            # http://localhost:3000
 
 1. Crée une base Postgres gratuite sur neon.tech et copie son URL.
 2. Mets cette URL dans `DATABASE_URL` (fichier `.env` en local).
-3. Déploie sur Netlify avec les variables `DATABASE_URL`, `APP_PASSWORD`, `AUTH_SECRET`.
+3. Déploie sur Vercel avec les variables `DATABASE_URL`, `APP_PASSWORD`, `AUTH_SECRET`.
 4. Les tables sont créées automatiquement à chaque déploiement.
 
 > Les taux URSSAF et plafonds sont réglables dans Compta → ⚙️ Réglages ; vérifie-les sur urssaf.fr, ils changent régulièrement.

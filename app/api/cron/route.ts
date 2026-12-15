@@ -3,13 +3,12 @@ import { runCron } from "@/lib/notify";
 import { mergeDropTasks, pullFrameComments, purgeExpiredDeliveries, remindEmptyDrops, remindExpiringDeliveries } from "@/lib/deliveryTasks";
 import { frameConnected } from "@/lib/frameio";
 import { purgeTransfers } from "@/lib/transfers";
-import { autoPlaceToday, parisNow } from "@/lib/autoPlace";
 import { purgeExpiredDrops, purgeR2, snapshotR2 } from "@/lib/r2jobs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-// Appelé par Netlify (tous les jours, netlify/functions/daily-cron) et par cron-job.org (toutes les 5 min)
+// Appelé par Vercel (tous les jours) et par cron-job.org (toutes les 5 min)
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const url = new URL(req.url);
@@ -24,8 +23,6 @@ export async function GET(req: Request) {
       step(remindExpiringDeliveries(url.origin).then((n) => { if (n) log.push(`${n} mail(s) de relance « lien bientôt expiré »`); }), "relance livraison"),
     ]);
     await step(purgeTransfers().then((n) => { if (n) log.push(`${n} fichier(s) de transfert supprimé(s) (48 h écoulées)`); }), "purge transferts");
-    // Entre minuit et 1 h (heure de Paris) : les tâches du jour oubliées sont placées sur le planning
-    if (parisNow().slice(11, 13) === "00") await step(autoPlaceToday().then((n) => { if (n) log.push(`${n} tâche(s) du jour placée(s) automatiquement`); }), "placement minuit");
     log.push(...(await runCron(url.origin)));
     // Tâches secondaires (Frame.io, fusion, purge) : limitées à 10 s pour ne pas tourner jusqu'au timeout
     const secondary = Promise.all([

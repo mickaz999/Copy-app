@@ -70,9 +70,6 @@ export function streamReserve(dayKey: string, events: BusyEvent[], cfg: BlockCon
     const [y, m, d] = dayKey.split("-").map(Number);
     const a = new Date(y, m - 1, d).getTime(), b = a + 864e5;
     if (events.some((e) => !e.allDay && e.calKey === st.cal && Date.parse(e.start) < b && Date.parse(e.end) > a)) return { minutes: 0, source: "agenda" };
-    // Journée entière dans l'agenda des streams (ex. « Day off stream ») : pas de live ce jour-là, rien à réserver
-    const key = dayKey;
-    if (events.some((e) => e.allDay && e.calKey === st.cal && e.start.slice(0, 10) <= key && (e.end.slice(0, 10) > key || e.start.slice(0, 10) === key))) return { minutes: 0, source: "agenda" };
   }
   if (dayKey in st.overrides) return { minutes: st.overrides[dayKey], source: "exception" };
   const [y, m, d] = dayKey.split("-").map(Number);
@@ -200,20 +197,14 @@ export function estimateFinish(opts: {
 }): Estimate {
   const { total, events, cfg, usedOn, share, margin } = opts;
   const alloc: Record<string, number> = {};
-  // Découpage auto : un élément de plus d'un bloc peut être coupé en morceaux d'au moins 1 bloc (reste compris).
-  // Un élément de moins d'un bloc est indivisible.
+  // Jamais de morceau de moins d'un bloc, sauf un élément qui fait moins d'un bloc à l'origine
   const queue = (opts.items?.filter((x) => x > 0).length ? opts.items.filter((x) => x > 0) : [total]).map(roundQuarter);
   let left = roundQuarter(queue.reduce((a, b) => a + b, 0)), k = opts.start, first: string | null = null, last: string | null = null;
   for (let i = 0; i < (opts.horizon ?? 180) && left > 0; i++, k = nextDay(k)) {
     let room = Math.floor(Math.max(0, freeBlocks(k, events, cfg) - usedOn(k)) * share * 4) / 4, take = 0;
     while (queue.length && room > 0) {
-      const q = queue[0];
-      let piece = Math.min(q, room);
-      if (piece < q) {
-        if (q < 1) break; // indivisible
-        if (q - piece < 1) piece = roundQuarter(q - 1); // garder un reste d'au moins 1 bloc
-        if (piece < 1) break;
-      }
+      const piece = Math.min(queue[0], room);
+      if (piece < Math.min(1, queue[0])) break;
       take += piece; room = roundQuarter(room - piece); queue[0] = roundQuarter(queue[0] - piece);
       if (queue[0] <= 0) queue.shift();
     }
@@ -274,30 +265,5 @@ export function findSlot(dayKey: string, minutes: number, rawEvents: BusyEvent[]
     from = Math.max(from, Math.ceil(e / 5) * 5);
   }
   if (to - from < minutes) return { error: "Plus de créneau libre assez long ce jour-là." };
-  // Garde-fou : le créneau trouvé ne doit toucher aucun créneau occupé
-  if (busy.some(([s, e]) => s < from + minutes && e > from)) return { error: "Plus de créneau libre assez long ce jour-là." };
   return { start: toHHMM(from), end: toHHMM(from + minutes) };
-}
-
-// Prochains créneaux libres pour une tâche de `minutes`, jour après jour à partir de `fromDay`.
-// Jamais par-dessus un RDV ou une tâche déjà placée ; au plus `perDay` propositions par jour.
-export function nextFreeSlots(opts: {
-  fromDay: string; minutes: number; events: BusyEvent[]; cfg: BlockConfig;
-  taskBusy: (dayKey: string) => [number, number][]; notBefore: (dayKey: string) => number;
-  count?: number; perDay?: number; horizon?: number;
-}): { day: string; start: string; end: string }[] {
-  const out: { day: string; start: string; end: string }[] = [];
-  const { minutes: min, count = 6, perDay = 2, horizon = 30 } = opts;
-  if (min <= 0) return out;
-  let k = opts.fromDay;
-  for (let i = 0; i < horizon && out.length < count; i++, k = nextDay(k)) {
-    const busy = [...opts.taskBusy(k)];
-    for (let n = 0; n < perDay && out.length < count; n++) {
-      const s = findSlot(k, min, opts.events, busy, opts.cfg, opts.notBefore(k));
-      if ("error" in s) break;
-      out.push({ day: k, ...s });
-      busy.push([Number(s.start.slice(0, 2)) * 60 + Number(s.start.slice(3)), Number(s.end.slice(0, 2)) * 60 + Number(s.end.slice(3)) + 10]);
-    }
-  }
-  return out;
 }
