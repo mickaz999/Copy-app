@@ -274,5 +274,30 @@ export function findSlot(dayKey: string, minutes: number, rawEvents: BusyEvent[]
     from = Math.max(from, Math.ceil(e / 5) * 5);
   }
   if (to - from < minutes) return { error: "Plus de créneau libre assez long ce jour-là." };
+  // Garde-fou : le créneau trouvé ne doit toucher aucun créneau occupé
+  if (busy.some(([s, e]) => s < from + minutes && e > from)) return { error: "Plus de créneau libre assez long ce jour-là." };
   return { start: toHHMM(from), end: toHHMM(from + minutes) };
+}
+
+// Prochains créneaux libres pour une tâche de `minutes`, jour après jour à partir de `fromDay`.
+// Jamais par-dessus un RDV ou une tâche déjà placée ; au plus `perDay` propositions par jour.
+export function nextFreeSlots(opts: {
+  fromDay: string; minutes: number; events: BusyEvent[]; cfg: BlockConfig;
+  taskBusy: (dayKey: string) => [number, number][]; notBefore: (dayKey: string) => number;
+  count?: number; perDay?: number; horizon?: number;
+}): { day: string; start: string; end: string }[] {
+  const out: { day: string; start: string; end: string }[] = [];
+  const { minutes: min, count = 6, perDay = 2, horizon = 30 } = opts;
+  if (min <= 0) return out;
+  let k = opts.fromDay;
+  for (let i = 0; i < horizon && out.length < count; i++, k = nextDay(k)) {
+    const busy = [...opts.taskBusy(k)];
+    for (let n = 0; n < perDay && out.length < count; n++) {
+      const s = findSlot(k, min, opts.events, busy, opts.cfg, opts.notBefore(k));
+      if ("error" in s) break;
+      out.push({ day: k, ...s });
+      busy.push([Number(s.start.slice(0, 2)) * 60 + Number(s.start.slice(3)), Number(s.end.slice(0, 2)) * 60 + Number(s.end.slice(3)) + 10]);
+    }
+  }
+  return out;
 }
