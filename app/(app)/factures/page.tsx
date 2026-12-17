@@ -4,6 +4,7 @@ import { CircleCheck, ExternalLink, FilePlus2, Undo2, FileCode, FileDown, Packag
 import { api, eur, isoDay } from "@/lib/api";
 import { totals, type Discount, type InvoiceKind, type Prepaid } from "@/lib/cii";
 import { einvoiceMandatory } from "@/lib/einvoice";
+import { PdfSheet, canShareFiles, loadPdf, type Pdf } from "@/components/PdfSheet";
 
 type Buyer = { name: string; siren: string; address: string; zip: string; city: string; email: string; vat: string; phone: string };
 type Line = { label: string; qty: number; unitPrice: number };
@@ -24,6 +25,14 @@ const KIND = { standard: "Facture", deposit: "Acompte", final: "Solde", credit: 
 
 export default function Factures() {
   const [list, setList] = useState<Inv[]>([]);
+  const [pdf, setPdf] = useState<Pdf | null>(null);
+  // Mobile : on charge le PDF et on propose Envoyer / Télécharger (un onglet PDF y est souvent une impasse)
+  async function showPdf(id: string, number: string, e?: { preventDefault: () => void }) {
+    if (!canShareFiles()) return false;
+    e?.preventDefault();
+    try { setPdf(await loadPdf(`/api/invoices/${id}/pdf`, `Facture ${number}`)); } catch (err) { alert((err as Error).message); }
+    return true;
+  }
   const [seller, setSeller] = useState<Seller | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -157,7 +166,7 @@ export default function Factures() {
     if (!confirm(noMail ? `Générer ${what} en PDF ? Pas de mail client : le PDF s'ouvre pour que tu l'envoies toi-même (WhatsApp, SMS…). Ensuite ${what} ne pourra plus être modifié${edit.kind === "credit" ? "" : "e"}.` : `Générer ${what} ? Le PDF part au client par mail et ${what} ne pourra plus être modifié${edit.kind === "credit" ? "" : "e"}.`)) return;
     setBusy(true); setMsg("");
     // Pas de mail client : on ouvre le PDF pour l'envoyer soi-même (onglet ouvert tout de suite, sinon le navigateur le bloque)
-    const tab = !edit.buyer.email.trim() ? window.open("", "_blank") : null;
+    const tab = !edit.buyer.email.trim() && !canShareFiles() ? window.open("", "_blank") : null;
     try {
       const id = await save();
       const res = await fetch(`/api/invoices/${id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: true }) });
@@ -165,7 +174,7 @@ export default function Factures() {
       if (!res.ok) { tab?.close(); setMsg(b.error); if (id && !edit.id) setEdit({ ...edit, id }); }
       else {
         if (tab) tab.location.href = `/api/invoices/${id}/pdf`;
-        else if (!b.mailed) window.open(`/api/invoices/${id}/pdf`, "_blank");
+        else if (!b.mailed && !(await showPdf(id!, "Facture"))) window.open(`/api/invoices/${id}/pdf`, "_blank");
         const mail = b.mailed ? "PDF envoyé au client ✓" : "Facture générée ✓ Le PDF s'est ouvert : tu peux l'enregistrer ou l'envoyer toi-même.";
         setMsg(b.pro ? `${mail} Dernière étape : télécharge le fichier officiel (bouton « Fichier ») et dépose-le sur ton espace Super PDP.` : mail);
         setEdit(null);
@@ -180,13 +189,13 @@ export default function Factures() {
     const mail = parse<Buyer>(i.buyer, EMPTY_BUYER).email.trim();
     const what = i.kind === "credit" ? "l'avoir" : "la facture";
     if (!confirm(mail ? `Générer ${what} ${i.number} et l'envoyer à ${mail} ? Elle ne pourra plus être modifiée.` : `Générer ${what} ${i.number} ? Elle sera bloquée (plus modifiable) et le PDF s'ouvre pour que tu l'envoies toi-même.`)) return;
-    const tab = mail ? null : window.open("", "_blank");
+    const tab = mail || canShareFiles() ? null : window.open("", "_blank");
     setMsg("");
     const res = await fetch(`/api/invoices/${i.id}/send`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: true }) });
     const b = await res.json().catch(() => ({}));
     if (!res.ok) { tab?.close(); alert(b.error || "Génération impossible."); setMsg(b.error || ""); load(); return; }
     if (tab) tab.location.href = `/api/invoices/${i.id}/pdf`;
-    else if (!b.mailed) window.open(`/api/invoices/${i.id}/pdf`, "_blank");
+    else if (!b.mailed && !(await showPdf(i.id, i.number))) window.open(`/api/invoices/${i.id}/pdf`, "_blank");
     setMsg(b.mailed ? `${i.number} générée et envoyée à ${mail} ✓` : `${i.number} générée et bloquée ✓ Le PDF s'est ouvert, tu peux l'envoyer toi-même.`);
     load();
   }
@@ -239,8 +248,8 @@ export default function Factures() {
                 <td>{i.kind && i.kind !== "standard" && <span className="tag" style={{ marginRight: 6 }}>{KIND[i.kind]}</span>}{cancelled(i) ? <span className="tag neg">Annulée</span> : <span className="tag">{STATUS[i.status]}</span>}{i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <span className={`tag ${i.deposited ? "" : "neg"}`} style={{ marginLeft: 6 }}>{i.deposited ? "déposée" : "à déposer"}</span>}{i.error && <span className="tag neg" style={{ marginLeft: 6 }} title={i.error}>erreur</span>}</td>
                 <td className="num">{cancelled(i) ? <>{eur(0)}<div className="muted small" style={{ textDecoration: "line-through" }}>{eur(dueOf(i))}</div></> : eur((i.kind === "credit" && dueOf(i) ? -1 : 1) * dueOf(i))}</td>
                 <td onClick={(e) => e.stopPropagation()}><div className="inv-actions">
-                  <a className="ghost small" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> {i.status === "draft" ? "Aperçu" : "PDF"}</a>
-                  {cancelled(i) && creditsOf(i).filter((x) => x.status !== "draft").map((x) => <a key={x.id} className="ghost small" href={`/api/invoices/${x.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> Avoir {x.number}</a>)}
+                  <a className="ghost small" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(i.id, i.number, e)}><FileDown size={14} /> {i.status === "draft" ? "Aperçu" : "PDF"}</a>
+                  {cancelled(i) && creditsOf(i).filter((x) => x.status !== "draft").map((x) => <a key={x.id} className="ghost small" href={`/api/invoices/${x.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(x.id, x.number, e)}><FileDown size={14} /> Avoir {x.number}</a>)}
                   {i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <a className="ghost small" href={`/api/invoices/${i.id}/xml`} title="Fichier officiel à déposer sur Super PDP"><FileCode size={14} /> Fichier</a>}
                   {i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <label className="check small" title="Déposée sur Super PDP"><input type="checkbox" checked={i.deposited} onChange={async (e) => { await api(`invoices/${i.id}`, "PATCH", { deposited: e.target.checked }); load(); }} /> Déposée</label>}
                   {i.status === "draft" && <button className="ghost small" onClick={() => emitRow(i)}>{parse<Buyer>(i.buyer, EMPTY_BUYER).email ? <><Send size={14} /> Générer et envoyer</> : <><FileDown size={14} /> Générer le PDF</>}</button>}
@@ -337,7 +346,7 @@ export default function Factures() {
             {msg && <p className="modal-msg">{msg}</p>}
             <div className="row modal-actions">
               {edit.id && !ro && <button className="neg" onClick={remove}>Supprimer</button>}
-              {edit.id && <a className="ghost" href={`/api/invoices/${edit.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={16} /> Aperçu PDF</a>}
+              {edit.id && <a className="ghost" href={`/api/invoices/${edit.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(edit.id!, "Facture", e)}><FileDown size={16} /> Aperçu PDF</a>}
               <span style={{ flex: 1 }} />
               <button onClick={() => setEdit(null)}>Fermer</button>
               {!ro && <button onClick={async () => { const id = await save(); if (id && !edit.id) setEdit({ ...edit, id }); setMsg("Brouillon enregistré"); }}>Enregistrer le brouillon</button>}
@@ -346,6 +355,8 @@ export default function Factures() {
           </div>
         </div>
       )}
+
+      {pdf && <PdfSheet pdf={pdf} onClose={() => setPdf(null)} />}
 
       {showProducts && (
         <div className="overlay" onClick={() => setShowProducts(false)}>
