@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Check, FileDown, Minus, Paperclip, Plus, Save, Send, Trash2, Upload, X } from "lucide-react";
 import { api, eur, isoDay } from "@/lib/api";
 import PricingCalc from "@/components/PricingCalc";
+import { PdfSheet, canShareFiles, loadPdf, type Pdf } from "@/components/PdfSheet";
 
 type Buyer = { name: string; siren: string; address: string; zip: string; city: string; email: string; vat: string; phone: string };
 type Line = { label: string; qty: number; unitPrice: number };
@@ -25,6 +26,14 @@ const sum = (lines: Line[]) => lines.reduce((s, l) => s + l.qty * l.unitPrice, 0
 export default function Devis() {
   const router = useRouter();
   const [list, setList] = useState<Quote[]>([]);
+  const [pdf, setPdf] = useState<Pdf | null>(null);
+  // Mobile : on charge le PDF et on propose Envoyer / Télécharger (un onglet PDF y est souvent une impasse)
+  async function showPdf(id: string, e?: { preventDefault: () => void }) {
+    if (!canShareFiles()) return false;
+    e?.preventDefault();
+    try { setPdf(await loadPdf(`/api/quotes/${id}/pdf`, "Devis")); } catch (err) { alert((err as Error).message); }
+    return true;
+  }
   const [edit, setEdit] = useState<Edit>(blank);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -65,7 +74,7 @@ export default function Devis() {
   async function send() {
     const noMail = !edit.buyer.email.trim();
     if (!confirm(noMail ? "Pas de mail client : le devis passe en « envoyé » et le PDF s'ouvre pour que tu l'envoies toi-même. Continuer ?" : `Envoyer le devis à ${edit.buyer.email} ?`)) return;
-    const tab = noMail ? window.open("", "_blank") : null;
+    const tab = noMail && !canShareFiles() ? window.open("", "_blank") : null;
     setBusy(true); setMsg("");
     try {
       const id = await save();
@@ -74,7 +83,8 @@ export default function Devis() {
       const b = await res.json();
       if (!res.ok) throw new Error(b.error);
       if (tab) tab.location.href = `/api/quotes/${id}/pdf`;
-      setMsg(b.mailed ? `Devis envoyé à ${edit.buyer.email}.` : "Devis marqué envoyé. Le PDF est ouvert dans un nouvel onglet.");
+      else if (noMail && !b.mailed) await showPdf(id);
+      setMsg(b.mailed ? `Devis envoyé à ${edit.buyer.email}.` : "Devis marqué envoyé. Le PDF est prêt : tu peux l'envoyer toi-même.");
       setEdit(blank());
       load();
     } catch (e) { tab?.close(); setMsg(String((e as Error).message)); }
@@ -126,6 +136,7 @@ export default function Devis() {
 
   return (
     <div className="content wide">
+      {pdf && <PdfSheet pdf={pdf} onClose={() => setPdf(null)} />}
       <div className="eyebrow">devis</div>
       <h1 className="title">on chiffre <span className="accent">le projet.</span></h1>
 
@@ -219,8 +230,8 @@ export default function Devis() {
             <span>{eur(sum(parse(q.lines, [])))}</span>
             <span className={`tag ${q.status === "accepted" ? "ok" : q.status === "refused" ? "neg" : ""}`}>{STATUS[q.status]}</span>
             {q.signedName
-              ? <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer"><Paperclip size={14} /> Devis signé</a>
-              : <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={14} /> PDF</a>}
+              ? <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(q.id, e)}><Paperclip size={14} /> Devis signé</a>
+              : <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(q.id, e)}><FileDown size={14} /> PDF</a>}
             {q.status === "accepted" && q.invoiceId && <button className="ghost small" onClick={() => router.push(`/factures?open=${q.invoiceId}`)}>Voir la facture</button>}
             {q.status !== "accepted" && <button className="ghost small" onClick={() => open(q)}>Modifier</button>}
             {q.status !== "accepted" && <button className="ghost small" title="Supprimer" onClick={() => remove(q)}><Trash2 size={14} /></button>}

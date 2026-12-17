@@ -15,7 +15,10 @@ export async function loadPdf(src: string, name: string): Promise<Pdf> {
   // Le nom vient du serveur (« Facture F-2026-012.pdf »), sinon celui proposé
   const fromServer = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1];
   const n = fromServer ? decodeURIComponent(fromServer) : name;
-  const file = new File([await res.blob()], n.endsWith(".pdf") ? n : `${n}.pdf`, { type: "application/pdf" });
+  const blob = await res.blob();
+  // Un devis signé peut être une photo : on garde son vrai type et son extension
+  const type = blob.type || "application/pdf";
+  const file = new File([blob], /\.\w+$/.test(n) ? n : `${n}.pdf`, { type });
   return { file, url: URL.createObjectURL(file) };
 }
 
