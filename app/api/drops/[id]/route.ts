@@ -3,9 +3,25 @@ import { db } from "@/lib/db";
 import { DROP_DAYS, dropExpiry } from "@/lib/frameio";
 import { fileUrl, removeKeys } from "@/lib/r2";
 
+const LIST_PAGE = 500;
+
 // R2 : téléchargement d'un rush reçu (?file=<id du fichier>) par adresse signée
 export async function GET(req: Request, { params }: { params: { id: string } }) {
-  const id = new URL(req.url).searchParams.get("file") ?? "";
+  const q = new URL(req.url).searchParams;
+  // ?list=1 : adresses de tous les rushs encore là, par pages (le navigateur en fait un zip)
+  if (q.get("list")) {
+    const link = await db.dropLink.findUnique({ where: { id: params.id } });
+    if (!link || link.storage !== "r2") return NextResponse.json({ error: "Dépôt introuvable." }, { status: 404 });
+    const after = q.get("after");
+    const rows = await db.dropFile.findMany({ where: { linkId: link.id, deletedAt: null }, orderBy: { id: "asc" }, take: LIST_PAGE, ...(after ? { cursor: { id: after }, skip: 1 } : {}) });
+    const files = await Promise.all(rows.map(async (f) => ({
+      // Chemin dans le dossier du client (sous-dossiers compris)
+      path: f.fileId.startsWith(link.prefix) ? f.fileId.slice(link.prefix.length) : f.name,
+      size: f.size, date: f.createdAt, url: await fileUrl(f.fileId, undefined, 24 * 3600),
+    })));
+    return NextResponse.json({ files, next: rows.length === LIST_PAGE ? rows[rows.length - 1].id : "" });
+  }
+  const id = q.get("file") ?? "";
   const f = await db.dropFile.findFirst({ where: { id, linkId: params.id }, include: { link: true } });
   if (!f || f.link.storage !== "r2" || f.deletedAt) return NextResponse.json({ error: "Fichier introuvable ou déjà supprimé." }, { status: 404 });
   return NextResponse.redirect(await fileUrl(f.fileId, f.name, 24 * 3600));

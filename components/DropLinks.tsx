@@ -6,8 +6,10 @@ import FramePicker, { FrameProject } from "@/components/FramePicker";
 import { PUBLIC_URL, dropUrl } from "@/lib/site";
 import ClientPick from "@/components/ClientPick";
 import { copyText } from "@/lib/copy";
+import { useZip, ZipState } from "@/lib/useZip";
+import type { ZipFile } from "@/lib/zipStream";
 
-type Drop = { storage?: string; space?: string; notes?: { id: string; author: string; text: string; audio: string; createdAt: string }[]; id: string; token: string; title: string; client: string; message: string; folderName: string; active: boolean; createdAt: string; expiresAt: string | null; files: { id: string; name: string; size: number; author: string; createdAt: string; deletedAt?: string | null }[] };
+type Drop = { storage?: string; space?: string; notes?: { id: string; author: string; text: string; audio: string; createdAt: string }[]; id: string; token: string; title: string; client: string; message: string; folderName: string; active: boolean; createdAt: string; expiresAt: string | null; files: { id: string; fileId?: string; name: string; size: number; author: string; createdAt: string; deletedAt?: string | null }[] };
 // Valable 1 semaine après la création, sauf prolongation
 const expiry = (d: Drop) => new Date(d.expiresAt ?? Date.parse(d.createdAt) + 7 * 864e5);
 const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1).replace(".", ",")} Go` : `${Math.max(1, Math.round(n / 1e6))} Mo`);
@@ -21,6 +23,10 @@ export default function DropLinks({ projects, r2 = false }: { projects: FramePro
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState("");
+  const { zip, start: startZip, stop: stopZip, clear: clearZip } = useZip();
+  const zipping = zip?.s === "run";
+  // Un dossier ou beaucoup de fichiers : un seul .zip ; sinon les fichiers directement
+  const download = (d: Drop) => (asZip(d) ? startZip(d.id, zipName(d), () => listFiles(d)) : downloadAll(d));
   const load = () => api<Drop[]>("drops").then(setList).catch(() => {});
   useEffect(() => { load(); }, []);
   const direct = (d: Drop) => dropUrl(d);
@@ -114,16 +120,17 @@ export default function DropLinks({ projects, r2 = false }: { projects: FramePro
               {!isOpen && (
                 <div className="dc-foot" onClick={(e) => e.stopPropagation()}>
                   {d.storage === "r2" && live.length > 0
-                    ? <button className="primary" onClick={() => downloadAll(d)}><Download size={15} /> Télécharger</button>
+                    ? <button className="primary" disabled={zipping && asZip(d)} onClick={() => download(d)}><Download size={15} /> Télécharger{asZip(d) ? " (.zip)" : ""}</button>
                     : <button onClick={() => copy(link(d), "Lien copié.")}><Copy size={15} /> Copier le lien</button>}
                   {d.storage === "r2" && live.length > 0 && <button className="ghost" title="Copier le lien" onClick={() => copy(link(d), "Lien copié.")}><Copy size={15} /></button>}
                 </div>
               )}
             </div>
+            {zip?.id === d.id && <ZipBar z={zip} onStop={stopZip} onClose={clearZip} />}
             {isOpen && (
               <div className="dc-body">
                 <div className="dc-col">
-                  {d.storage === "r2" ? <R2Files d={d} /> : (
+                  {d.storage === "r2" ? <R2Files d={d} busy={zipping && asZip(d)} onAll={() => download(d)} /> : (
                     <div className="dc-panel">
                       <div className="dc-panel-h"><b className="dc-h">Fichiers reçus</b><span className="muted small"><Folder size={12} /> {d.folderName} (Frame.io)</span></div>
                       {d.files.length ? d.files.slice(0, 8).map((f, i) => <div key={i} className="dc-file"><span>{f.name}</span><span className="muted small">{size(f.size)}</span></div>) : <p className="muted small">Aucun fichier pour l&apos;instant.</p>}
@@ -180,7 +187,33 @@ async function downloadAll(d: Drop) {
   }
 }
 
-function R2Files({ d }: { d: Drop }) {
+const ZIP_FROM = 6;
+// Fichier rangé dans un sous-dossier : sa clé est rushs/<projet>/<sous-dossier>/<fichier>
+const asZip = (d: Drop) => { const l = liveOf(d); return l.length >= ZIP_FROM || (l.length > 1 && l.some((f) => (f.fileId ?? "").split("/").length > 3)); };
+const zipName = (d: Drop) => `${d.client.trim() ? `${d.client.trim()} - ` : ""}${d.title}`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/[. ]+$/, "").slice(0, 120) || "rushs";
+async function listFiles(d: Drop) {
+  const all: ZipFile[] = [];
+  for (let after = ""; ;) {
+    const r = await api<{ files: ZipFile[]; next: string }>(`drops/${d.id}?list=1${after ? `&after=${after}` : ""}`);
+    all.push(...r.files);
+    if (!r.next) return all;
+    after = r.next;
+  }
+}
+
+function ZipBar({ z, onStop, onClose }: { z: ZipState; onStop: () => void; onClose: () => void }) {
+  if (z.s !== "run") return <div className={`notice ${z.s === "ok" ? "ok" : "err"}`} role="status" onClick={onClose}>{z.text}</div>;
+  const pct = z.size ? Math.min(100, Math.round((z.bytes / z.size) * 100)) : 0;
+  return (
+    <div className="r2-job">
+      <div className="row"><span>{z.total ? `Zip en cours : ${z.files} / ${z.total} fichiers · ${size(z.bytes)} sur ${size(z.size)}` : "Préparation du zip…"}</span><button className="ghost small" onClick={onStop}>Annuler</button></div>
+      <div className="r2-bar"><i style={{ width: `${pct}%` }} /></div>
+      <span className="muted small">Garde cette page ouverte jusqu&apos;à la fin.</span>
+    </div>
+  );
+}
+
+function R2Files({ d, busy, onAll }: { d: Drop; busy: boolean; onAll: () => void }) {
   const live = liveOf(d);
   const url = (f: Drop["files"][number]) => fileUrl(d, f);
   const total = live.reduce((n, f) => n + f.size, 0);
@@ -188,7 +221,7 @@ function R2Files({ d }: { d: Drop }) {
     <div className="dc-panel">
       <div className="dc-panel-h">
         <b className="dc-h">Rushs reçus</b>
-        {live.length > 0 && <button className="primary" onClick={() => downloadAll(d)}><Download size={15} /> Tout télécharger <span className="dc-sub">{size(total)}</span></button>}
+        {live.length > 0 && <button className="primary" disabled={busy} onClick={onAll}><Download size={15} /> Tout télécharger{asZip(d) ? " (.zip)" : ""} <span className="dc-sub">{size(total)}</span></button>}
       </div>
       {!d.files.length && <p className="muted small">Aucun rush pour l&apos;instant. Tu seras prévenu dès que le client dépose.</p>}
       {d.files.map((f) => (
@@ -198,7 +231,7 @@ function R2Files({ d }: { d: Drop }) {
           {f.deletedAt ? <span className="muted small">supprimé</span> : <a className="dc-dl" href={url(f)} title="Télécharger"><Download size={15} /></a>}
         </div>
       ))}
-      {live.length > 1 && <p className="muted small">Si le navigateur le demande, autorise les téléchargements multiples.</p>}
+      {live.length > 1 && !asZip(d) && <p className="muted small">Si le navigateur le demande, autorise les téléchargements multiples.</p>}
     </div>
   );
 }
