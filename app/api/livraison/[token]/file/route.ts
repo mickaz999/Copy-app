@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { notifyDownload } from "@/lib/deliveryTasks";
 import { fileMedia, isExpired } from "@/lib/frameio";
+import { saveName } from "@/lib/media";
 import { checkItem } from "@/lib/sign";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function GET(req: Request, { params }: { params: { token: string } 
       if (!d.download || !m.original) return NextResponse.json({ error: "Téléchargement non autorisé." }, { status: 403 });
       await notifyDownload(d, "des fichiers du dossier");
       // &url=1 : renvoie l'adresse (pour enregistrer dans Photos sur iPhone)
-      if (q.get("url")) return NextResponse.json({ url: m.original, name: m.name, type: m.mediaType });
+      if (q.get("url")) return NextResponse.json({ url: m.original, name: saveName(m.name, "", m.mediaType), type: m.mediaType });
       return NextResponse.redirect(m.original);
     }
     const qualities = [

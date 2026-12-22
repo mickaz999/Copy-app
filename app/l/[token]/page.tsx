@@ -534,7 +534,9 @@ function SaveButton({ href, label }: { href: string; label: string }) {
     setBusy(true);
     try {
       const info = await (await fetch(`${href}&url=1`)).json();
-      const blob = await (await fetch(info.url)).blob();
+      const r = await fetch(info.url);
+      if (!r.ok) throw new Error("Fichier indisponible");
+      const blob = await r.blob();
       const f = new File([blob], info.name || "fichier", { type: info.type || blob.type });
       if (navigator.canShare({ files: [f] })) setFile(f); else window.open(href, "_blank");
     } catch { window.open(href, "_blank"); }

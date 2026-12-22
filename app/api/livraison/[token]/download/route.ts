@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { notifyDownload } from "@/lib/deliveryTasks";
 import { canDownload, isExpired } from "@/lib/frameio";
-import { DFile, mediaOf } from "@/lib/media";
+import { DFile, mediaOf, saveName } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     const m = await mediaOf(d, f);
     if (!m.original) throw new Error("pas de lien");
     // ?url=1 : renvoie l'adresse (pour enregistrer dans Photos sur iPhone)
-    if (new URL(req.url).searchParams.get("url")) { await notifyDownload(d, files.length > 1 ? "ses fichiers" : "sa vidéo"); return NextResponse.json({ url: m.original, name: m.name, type: m.mediaType }); }
+    if (new URL(req.url).searchParams.get("url")) { await notifyDownload(d, files.length > 1 ? "ses fichiers" : "sa vidéo"); return NextResponse.json({ url: m.original, name: saveName(m.name, d.storage === "r2" ? f.fileId : "", m.mediaType), type: m.mediaType }); }
     await notifyDownload(d, files.length > 1 ? "ses fichiers" : "sa vidéo");
     return NextResponse.redirect(m.original);
   } catch {
