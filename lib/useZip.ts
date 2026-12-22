@@ -4,7 +4,7 @@ import { buffered, writeZip, ZipFile } from "@/lib/zipStream";
 
 export type ZipState = { id: string; s: "run" | "ok" | "err"; files: number; total: number; bytes: number; size: number; text?: string };
 
-// Navigateurs qui ne savent pas écrire directement sur le disque (Firefox, Safari) : le zip passe par la mémoire, donc découpé
+// Dernier recours (Safari) : le zip passe par la mémoire, donc découpé
 const MEMORY_MAX = 1.5e9;
 
 function split(files: ZipFile[]) {
@@ -17,6 +17,36 @@ function split(files: ZipFile[]) {
   return out;
 }
 const save = (href: string, name: string) => { const a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+
+// Brave, Firefox : pas d'accès direct au disque. Un service worker transforme notre flux en téléchargement normal.
+async function openDownload(name: string) {
+  if (!("serviceWorker" in navigator)) return null;
+  try {
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const reg = await navigator.serviceWorker.register("/zip-sw.js", { scope: "/zip-dl/" });
+    const sw = reg.active ?? await new Promise<ServiceWorker>((ok, ko) => {
+      const w = reg.installing ?? reg.waiting;
+      if (!w) return ko(new Error("sw"));
+      w.addEventListener("statechange", () => { if (w.state === "activated") ok(w); else if (w.state === "redundant") ko(new Error("sw")); });
+      if (w.state === "activated") ok(w);
+      setTimeout(() => ko(new Error("sw")), 10_000);
+    });
+    const path = `/zip-dl/${crypto.randomUUID()}`;
+    const ch = new MessageChannel();
+    const ack = new Promise<void>((ok, ko) => { ch.port1.onmessage = () => ok(); setTimeout(() => ko(new Error("sw")), 5000); });
+    sw.postMessage({ path, name, stream: readable }, [readable as unknown as Transferable, ch.port2]); // refusé par Safari
+    await ack;
+    const frame = document.createElement("iframe"); frame.style.display = "none"; frame.src = path; document.body.appendChild(frame);
+    const ping = setInterval(() => reg.active?.postMessage({ ping: 1 }), 10_000);
+    const writer = writable.getWriter();
+    const end = () => { clearInterval(ping); setTimeout(() => frame.remove(), 10_000); };
+    return {
+      write: async (d: Uint8Array) => { try { await writer.write(d); } catch { throw new Error("téléchargement arrêté dans le navigateur."); } },
+      close: async () => { await writer.close(); end(); },
+      abort: async () => { end(); await writer.abort(); },
+    };
+  } catch { return null; }
+}
 
 // Téléchargement d'un lot de fichiers en un seul .zip, avec suivi. Chrome / Edge : écrit au fur et à mesure sur le disque.
 export function useZip() {
@@ -57,6 +87,11 @@ export function useZip() {
         missing.push(...await writeZip(files, sink, ac.signal, progress));
         await sink.flush();
         await out.close(); out = null;
+      } else if (ac.signal.throwIfAborted(), (out = await openDownload(`${name}.zip`))) {
+        const sink = buffered({ seq: true, write: (_, data) => out.write(data) }, 1024 * 1024);
+        missing.push(...await writeZip(files, sink, ac.signal, progress));
+        await sink.flush();
+        await out.close(); out = null;
       } else {
         const lots = split(files);
         zips = lots.length;
@@ -90,7 +125,7 @@ export function useZip() {
       const err = e as Error;
       const cancelled = ac.signal.aborted || err.name === "AbortError"; // arrêté, ou fenêtre d'enregistrement fermée
       ac.abort();
-      await out?.abort().catch(() => {});
+      await Promise.resolve(out?.abort()).catch(() => {});
       setZip(cancelled ? null : { ...st, s: "err", text: err.name === "QuotaExceededError" ? "Plus assez de place sur le disque." : `Zip interrompu : ${err.message}` });
     } finally { ctl.current = null; }
   }

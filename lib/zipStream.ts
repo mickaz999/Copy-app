@@ -3,12 +3,14 @@
 
 export type ZipFile = { path: string; size: number; url: string; date: string };
 // Destination : `write` écrit à une position précise (l'en-tête d'un gros fichier est complété une fois son contenu lu)
-export type ZipSink = { write: (pos: number, data: Uint8Array) => Promise<void> };
+// `seq` : destination sans retour en arrière possible, la somme de contrôle est alors écrite après le contenu
+export type ZipSink = { seq?: boolean; write: (pos: number, data: Uint8Array) => Promise<void> };
 export type ZipProgress = { files: number; bytes: number };
 
 const SMALL = 8 * 1024 * 1024; // en dessous : chargé en mémoire, plusieurs à la fois
 const AHEAD = 8;
-const TRIES = 6;
+const TRIES = 25; // environ 2 min de coupure tolérées
+const FIRST_TRIES = 5; // rien reçu du tout : inutile d'insister
 const MAX32 = 0xffffffff;
 
 const TABLE = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -18,6 +20,7 @@ function crc32(data: Uint8Array, crc: number) {
   return ~c >>> 0;
 }
 
+let reached = false; // le stockage a déjà répondu
 class Gone extends Error {}
 const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -36,7 +39,7 @@ async function pull(url: string, signal: AbortSignal, onData: (d: Uint8Array) =>
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        got += value.length;
+        got += value.length; reached = true;
         try { await onData(value); } catch (e) { reader.cancel().catch(() => {}); throw new SinkError(e as Error); }
       }
       if (got < want) throw new Error("coupure");
@@ -44,7 +47,7 @@ async function pull(url: string, signal: AbortSignal, onData: (d: Uint8Array) =>
     } catch (e) {
       if (signal.aborted || e instanceof Gone || e instanceof SinkError) throw e;
       if (got > before) attempt = 1; // ça avance : on repart avec tous les essais
-      if (attempt >= TRIES) throw new Error("Connexion au stockage impossible ou trop instable.");
+      if (attempt >= (reached ? TRIES : FIRST_TRIES)) throw new Error("Connexion au stockage impossible ou trop instable.");
       await pause(Math.min(800 * attempt, 5000));
     }
   }
@@ -52,16 +55,25 @@ async function pull(url: string, signal: AbortSignal, onData: (d: Uint8Array) =>
 // Erreur d'écriture (disque plein…) : inutile de retélécharger
 class SinkError extends Error { constructor(e: Error) { super(e.message); this.name = e.name; } }
 
-type Entry = { name: Uint8Array; date: number; crc: number; size: number; offset: number };
+type Entry = { name: Uint8Array; date: number; crc: number; size: number; offset: number; after?: boolean };
 
 function dosDate(iso: string) {
   const d = new Date(iso);
   return (((d.getFullYear() - 1980) << 25) | ((d.getMonth() + 1) << 21) | (d.getDate() << 16) | (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) >>> 0;
 }
 
+const flags = (e: Entry) => 0x0800 | (e.after ? 8 : 0); // noms en UTF-8 ; 8 = tailles après le contenu
+function descriptor(e: Entry, big: boolean) {
+  const b = new Uint8Array(big ? 24 : 16), v = new DataView(b.buffer);
+  v.setUint32(0, 0x08074b50, true); v.setUint32(4, e.crc, true);
+  if (big) { v.setBigUint64(8, BigInt(e.size), true); v.setBigUint64(16, BigInt(e.size), true); }
+  else { v.setUint32(8, e.size, true); v.setUint32(12, e.size, true); }
+  return b;
+}
+
 function localHeader(e: Entry, big: boolean) {
   const b = new Uint8Array(30 + e.name.length + (big ? 20 : 0)), v = new DataView(b.buffer);
-  v.setUint32(0, 0x04034b50, true); v.setUint16(4, big ? 45 : 20, true); v.setUint16(6, 0x0800, true); // noms en UTF-8
+  v.setUint32(0, 0x04034b50, true); v.setUint16(4, big ? 45 : 20, true); v.setUint16(6, flags(e), true);
   v.setUint32(10, e.date, true); v.setUint32(14, e.crc, true);
   v.setUint32(18, big ? MAX32 : e.size, true); v.setUint32(22, big ? MAX32 : e.size, true);
   v.setUint16(26, e.name.length, true); v.setUint16(28, big ? 20 : 0, true);
@@ -74,7 +86,7 @@ function centralHeader(e: Entry) {
   const bigSize = e.size >= MAX32, bigOff = e.offset >= MAX32;
   const len = (bigSize ? 16 : 0) + (bigOff ? 8 : 0), extra = len ? len + 4 : 0;
   const b = new Uint8Array(46 + e.name.length + extra), v = new DataView(b.buffer);
-  v.setUint32(0, 0x02014b50, true); v.setUint16(4, extra ? 45 : 20, true); v.setUint16(6, extra ? 45 : 20, true); v.setUint16(8, 0x0800, true);
+  v.setUint32(0, 0x02014b50, true); v.setUint16(4, extra ? 45 : 20, true); v.setUint16(6, extra ? 45 : 20, true); v.setUint16(8, flags(e), true);
   v.setUint32(12, e.date, true); v.setUint32(16, e.crc, true);
   v.setUint32(20, bigSize ? MAX32 : e.size, true); v.setUint32(24, bigSize ? MAX32 : e.size, true);
   v.setUint16(28, e.name.length, true); v.setUint16(30, extra, true);
@@ -148,6 +160,7 @@ export async function writeZip(files: ZipFile[], sink: ZipSink, signal: AbortSig
       } else {
         const big = f.size >= MAX32;
         e.name = enc.encode(unique(f.path));
+        e.after = sink.seq;
         // En-tête réservé dès les premières données, complété à la fin
         await pull(f.url, signal, async (d) => {
           if (!e.size) await put(localHeader(e, big));
@@ -156,7 +169,9 @@ export async function writeZip(files: ZipFile[], sink: ZipSink, signal: AbortSig
           bytes += d.length; onProgress({ files: i, bytes });
         });
         if (!big && e.size >= MAX32) throw new Error(`Taille inattendue pour ${f.path}.`);
-        if (e.size) await sink.write(start, localHeader(e, big)); else await put(localHeader(e, big));
+        if (!e.size) e.after = false;
+        if (e.after) await put(descriptor(e, big));
+        else if (e.size) await sink.write(start, localHeader(e, big)); else await put(localHeader(e, big));
       }
       entries.push(e);
     } catch (err) {
@@ -188,6 +203,7 @@ export function buffered(sink: ZipSink, max = 4 * 1024 * 1024): ZipSink & { flus
     await sink.write(at, all);
   };
   return {
+    seq: sink.seq,
     flush,
     async write(pos, data) {
       if (len && pos !== start + len) await flush();
