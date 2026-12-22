@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Download, Timer, AlertTriangle, Eye, X, FileText, Film, Music, Image as Img, File, Folder, FileArchive, ChevronRight, ArrowLeft } from "lucide-react";
 import Logo from "@/components/Logo";
 import { tokenOf } from "@/lib/site";
+import ZipBar from "@/components/ZipBar";
+import { useZip, ZIP_FROM, zipSafe } from "@/lib/useZip";
 
 type F = { name: string; size: number; url: string; view: string };
 const ext = (n: string) => n.split(".").pop()!.toLowerCase();
@@ -53,6 +55,16 @@ export default function Transfer({ params }: { params: { token: string } }) {
   // Tout télécharger : un fichier après l'autre (les navigateurs bloquent les rafales)
   async function all() { count(); for (const f of d!.files) { const a = document.createElement("a"); a.href = f.url; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); await new Promise((ok) => setTimeout(ok, 1200)); } }
 
+  // Dossier ou beaucoup de fichiers : un seul .zip (sauf iPhone / iPad : pas assez de mémoire pour le fabriquer)
+  const { zip: job, start: startZip, stop: stopZip, clear: clearZip } = useZip();
+  const [ios, setIos] = useState(false);
+  useEffect(() => { setIos(/iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); }, []);
+  const asZip = !!d && !ios && (d.files.length >= ZIP_FROM || (d.files.length > 1 && d.files.some((f) => f.name.includes("/"))));
+  function allZip() {
+    const date = new Date().toISOString();
+    startZip("t", zipSafe(d!.title) || "projet", async () => { count(); return d!.files.map((f) => ({ path: f.name, size: f.size, url: f.url, date })); });
+  }
+
   const ms = d ? new Date(d.expiresAt).getTime() - now : 0;
   const leftTxt = ms > 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.floor((ms % 3600e3) / 60e3)} min` : `${Math.max(0, Math.ceil(ms / 60e3))} min`;
   return (
@@ -67,8 +79,9 @@ export default function Transfer({ params }: { params: { token: string } }) {
         <section className="settings-card">
           <div className="row" style={{ justifyContent: "space-between" }}>
             <b>{d.files.length} fichier{d.files.length > 1 ? "s" : ""} · {size(d.files.reduce((n, f) => n + f.size, 0))}</b>
-            {d.files.length > 1 && <button className="primary" onClick={all}><Download size={15} /> Tout télécharger</button>}
+            {d.files.length > 1 && <button className="primary" disabled={job?.s === "run"} onClick={asZip ? allZip : all}><Download size={15} /> Tout télécharger{asZip ? " (.zip)" : ""}</button>}
           </div>
+          {job && <ZipBar z={job} onStop={stopZip} onClose={clearZip} />}
           {zip ? (<>
             <div className="row" style={{ gap: 8, marginTop: 10 }}>
               <button className="ghost" onClick={() => setZip(null)}><ArrowLeft size={15} /> Retour</button>

@@ -4,6 +4,10 @@ import { buffered, writeZip, ZipFile } from "@/lib/zipStream";
 
 export type ZipState = { id: string; s: "run" | "ok" | "err"; files: number; total: number; bytes: number; size: number; text?: string };
 
+// Un seul .zip à partir de ce nombre de fichiers (ou dès qu'il y a un sous-dossier)
+export const ZIP_FROM = 6;
+export const zipSafe = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/[. ]+$/, "").slice(0, 120);
+
 // Dernier recours (Safari) : le zip passe par la mémoire, donc découpé
 const MEMORY_MAX = 1.5e9;
 

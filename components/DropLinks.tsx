@@ -6,7 +6,8 @@ import FramePicker, { FrameProject } from "@/components/FramePicker";
 import { PUBLIC_URL, dropUrl } from "@/lib/site";
 import ClientPick from "@/components/ClientPick";
 import { copyText } from "@/lib/copy";
-import { useZip, ZipState } from "@/lib/useZip";
+import { useZip, ZIP_FROM, zipSafe } from "@/lib/useZip";
+import ZipBar from "@/components/ZipBar";
 import type { ZipFile } from "@/lib/zipStream";
 
 type Drop = { storage?: string; space?: string; notes?: { id: string; author: string; text: string; audio: string; createdAt: string }[]; id: string; token: string; title: string; client: string; message: string; folderName: string; active: boolean; createdAt: string; expiresAt: string | null; files: { id: string; fileId?: string; name: string; size: number; author: string; createdAt: string; deletedAt?: string | null }[] };
@@ -187,10 +188,9 @@ async function downloadAll(d: Drop) {
   }
 }
 
-const ZIP_FROM = 6;
 // Fichier rangé dans un sous-dossier : sa clé est rushs/<projet>/<sous-dossier>/<fichier>
 const asZip = (d: Drop) => { const l = liveOf(d); return l.length >= ZIP_FROM || (l.length > 1 && l.some((f) => (f.fileId ?? "").split("/").length > 3)); };
-const zipName = (d: Drop) => `${d.client.trim() ? `${d.client.trim()} - ` : ""}${d.title}`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/[. ]+$/, "").slice(0, 120) || "rushs";
+const zipName = (d: Drop) => zipSafe(`${d.client.trim() ? `${d.client.trim()} - ` : ""}${d.title}`) || "rushs";
 async function listFiles(d: Drop) {
   const all: ZipFile[] = [];
   for (let after = ""; ;) {
@@ -199,18 +199,6 @@ async function listFiles(d: Drop) {
     if (!r.next) return all;
     after = r.next;
   }
-}
-
-function ZipBar({ z, onStop, onClose }: { z: ZipState; onStop: () => void; onClose: () => void }) {
-  if (z.s !== "run") return <div className={`notice ${z.s === "ok" ? "ok" : "err"}`} role="status" onClick={onClose}>{z.text}</div>;
-  const pct = z.size ? Math.min(100, Math.round((z.bytes / z.size) * 100)) : 0;
-  return (
-    <div className="r2-job">
-      <div className="row"><span>{z.total ? `Zip en cours : ${z.files} / ${z.total} fichiers · ${size(z.bytes)} sur ${size(z.size)}` : "Préparation du zip…"}</span><button className="ghost small" onClick={onStop}>Annuler</button></div>
-      <div className="r2-bar"><i style={{ width: `${pct}%` }} /></div>
-      <span className="muted small">Garde cette page ouverte jusqu&apos;à la fin.</span>
-    </div>
-  );
 }
 
 function R2Files({ d, busy, onAll }: { d: Drop; busy: boolean; onAll: () => void }) {
