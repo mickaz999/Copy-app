@@ -2714,6 +2714,7 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 
 /* Tâches à faire à l'avance (absences) */
 .adv-tag { font-weight: 500; font-style: italic; opacity: .75; }
+.next-dispo.abs-banner { margin: 12px 0 0; }
 .abs-banner button { flex-shrink: 0; }
 .plan-row.adv-row { cursor: pointer; grid-template-columns: auto 150px 1fr auto; }
 @media (max-width: 760px) { .plan-row.adv-row { grid-template-columns: auto 1fr; } .plan-row.adv-row span { grid-column: 2; } }

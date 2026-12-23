@@ -1185,16 +1185,6 @@ export default function Planning() {
         </div>
       )}
 
-      {advPlans.map((p) => (
-        <div key={absKey(p)} className="next-dispo abs-banner">
-          <CalendarCheck size={15} />
-          <span>Pas dispo {p.start === p.end ? `le ${dispoDay(p.start)}` : `du ${dispoDay(p.start)} au ${dispoDay(p.end)}`} : <b>{p.items.length} tâche{p.items.length > 1 ? "s" : ""} à faire à l&apos;avance</b></span>
-          <span style={{ flex: 1 }} />
-          <button className="primary" onClick={() => setAdvOpen({ plan: p, on: new Set(p.items.filter((i) => i.slot).map((i) => i.key)) })}>Caler avant</button>
-          <button className="ghost" title="Ne plus proposer pour cette période" onClick={() => hideAbsence(p)}><X size={14} /></button>
-        </div>
-      ))}
-
       {notice && !showCals && <div className="notice" onClick={() => setNotice("")}>{notice} <X size={13} /></div>}
       {calErrors.length > 0 && (
         <details className="cal-errors">
@@ -1543,6 +1533,16 @@ export default function Planning() {
           ))}
         </div>
       )}
+
+      {advPlans.map((p) => (
+        <div key={absKey(p)} className="next-dispo abs-banner">
+          <CalendarCheck size={15} />
+          <span>Pas dispo {p.start === p.end ? `le ${dispoDay(p.start)}` : `du ${dispoDay(p.start)} au ${dispoDay(p.end)}`} : <b>{p.items.length} tâche{p.items.length > 1 ? "s" : ""} à faire à l&apos;avance</b></span>
+          <span style={{ flex: 1 }} />
+          <button className="primary" onClick={() => setAdvOpen({ plan: p, on: new Set(p.items.filter((i) => i.slot).map((i) => i.key)) })}>Caler avant</button>
+          <button className="ghost" title="Ne plus proposer pour cette période" onClick={() => hideAbsence(p)}><X size={14} /></button>
+        </div>
+      ))}
 
       {view !== "board" && view !== "list" && staleTasks.length > 0 && (
         <>
