@@ -42,3 +42,49 @@ export function nextDate(iso: string, rule: string): string | null {
 export const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 864e5);
 export { addDaysISO };
+
+// ── Répétition : fenêtre à placer, tâche faite à l'avance ──
+// __window : jours entre lesquels la tâche se place librement (gardés quand elle est calée sur un jour précis)
+// __advance : tâche avancée à cause d'une absence ; `for` = le jour où elle était prévue (+ son horaire d'origine)
+// __skip : occurrences à venir déjà sorties de la série (faites à l'avance)
+export const WINDOW_PROP = "__window", ADVANCE_PROP = "__advance", SKIP_PROP = "__skip";
+export type RepeatWindow = { start: string; end: string };
+export type Advance = { for: string; end?: string; startTime?: string; endTime?: string };
+type Dated = { date: string | null; endDate: string | null; props: string; repeat: string; repeatUntil: string | null };
+
+const parseProps = (s: string | undefined): Record<string, any> => { try { return JSON.parse(s || "{}") ?? {}; } catch { return {}; } };
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+export function windowOf(props: string | undefined): RepeatWindow | null {
+  const w = parseProps(props)[WINDOW_PROP];
+  return w && isDay(w.start) && isDay(w.end) && w.end >= w.start ? w : null;
+}
+export function advanceOf(props: string | undefined): Advance | null {
+  const a = parseProps(props)[ADVANCE_PROP];
+  return a && isDay(a.for) ? a : null;
+}
+export const skipsOf = (props: string | undefined): string[] => {
+  const s = parseProps(props)[SKIP_PROP];
+  return Array.isArray(s) ? s.filter(isDay) : [];
+};
+// Jour d'où repart la série (le jour prévu, pas celui où la tâche a été calée) et durée de chaque occurrence en jours
+export function seriesOf(t: Pick<Dated, "date" | "endDate" | "props">): { start: string; span: number } | null {
+  const w = windowOf(t.props), a = advanceOf(t.props);
+  if (w) return { start: w.start, span: daysBetween(w.start, w.end) };
+  if (a) return { start: a.for, span: a.end ? Math.max(0, daysBetween(a.for, a.end)) : 0 };
+  if (!t.date) return null;
+  return { start: t.date.slice(0, 10), span: t.endDate ? Math.max(0, daysBetween(t.date, t.endDate)) : 0 };
+}
+// Prochaines occurrences jusqu'à `until` inclus, sans celles déjà faites à l'avance
+export function upcoming(t: Dated, until: string, max = 400): string[] {
+  const s = seriesOf(t), out: string[] = [];
+  if (!s || !t.repeat) return out;
+  const stop = t.repeatUntil?.slice(0, 10), skip = new Set(skipsOf(t.props));
+  let d = nextDate(s.start, t.repeat);
+  for (let i = 0; d && d <= until && i < 400 && out.length < max; i++) {
+    if (stop && d > stop) break;
+    if (!skip.has(d)) out.push(d);
+    d = nextDate(d, t.repeat);
+  }
+  return out;
+}

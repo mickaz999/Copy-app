@@ -1,7 +1,8 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, isoDay } from "@/lib/api";
-import { REPEATS, nextDate } from "@/lib/repeat";
+import { ADVANCE_PROP, REPEATS, SKIP_PROP, WINDOW_PROP, advanceOf, seriesOf, skipsOf, upcoming, windowOf, type Advance } from "@/lib/repeat";
+import { findAbsences, shiftDay, type Absence } from "@/lib/absences";
 import { RotateCcw, MessageSquareReply, CircleDashed, Clock, Circle, ExternalLink, Pencil, Trash2, AlertTriangle, ArrowDown, ArrowUp, Calendar, CalendarCheck, CalendarCog, Check, ChevronLeft, ChevronRight, Lock, LockOpen, Clapperboard, CircleDot, MapPin, MoreHorizontal, Plus, RefreshCw, Repeat, Tag, Type, X } from "lucide-react";
 import FramePicker, { FrameFile } from "@/components/FramePicker";
 import ClientPick from "@/components/ClientPick";
@@ -61,6 +62,12 @@ const slotsOf = (t: Partial<Task>): Record<string, Slot[]> => {
 };
 const segsOn = (t: Partial<Task>, k: string) => slotsOf(t)[k] ?? [];
 const AUTO_PROP = "__auto"; // horaire posé par « Placer » (re-plaçable)
+// Tâche avancée à cause d'une absence : « à faire à l'avance » tant qu'elle est posée avant le jour prévu
+const advOf = (t: Partial<Task>) => { const a = advanceOf(t.props); return a && t.date && t.date.slice(0, 10) < a.for ? a : null; };
+const AdvTag = ({ t }: { t: Partial<Task> }) => { const a = advOf(t); return a ? <span className="adv-tag" title={`Prévue le ${fmtDay(a.for)}, pendant ton absence`}> (à faire à l&apos;avance)</span> : null; };
+// Une tâche qui tombe pendant une absence, et où la caler avant (slot null = pas de créneau libre avant)
+type AdvItem = { key: string; t: Task; for: string; end?: string; row: boolean; slot: { day: string; start: string; end: string } | null };
+type AdvPlan = Absence & { items: AdvItem[]; lastDay: string | null };
 const SPAN_ROW = 24; // hauteur d'une ligne de barre continue (px)
 const HOUR_START = 7, HOUR_END = 23, HOUR_PX = 44;
 
@@ -186,6 +193,10 @@ export default function Planning() {
   const [placeMsg, setPlaceMsg] = useState("");
   const [offCheck, setOffCheck] = useState<OffCheck | null>(null);
   const [projStates, setProjStates] = useState<Record<string, { state: ProjectState; last: string | null; left: number }>>({});
+  const [advPlans, setAdvPlans] = useState<AdvPlan[]>([]);
+  const [advOpen, setAdvOpen] = useState<{ plan: AdvPlan; on: Set<string>; busy?: boolean; error?: string } | null>(null);
+  const [advHidden, setAdvHidden] = useState<string[]>([]);
+  useEffect(() => { try { setAdvHidden(JSON.parse(localStorage.getItem("planning-abs-ignored") || "[]")); } catch {} }, []);
   const [dayPlan, setDayPlan] = useState<{ k: string; placed: { t: Task; start: string; end: string }[]; failed: Task[]; skipped: number } | null>(null);
 
   const month = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -467,21 +478,14 @@ export default function Planning() {
   }
 
   // Dates des prochaines occurrences d'une tâche répétitive, jusqu'à `until` inclus
-  function occurrences(t: Task, until: string) {
-    const out: string[] = [];
-    if (!t.repeat || t.repeatSpawned || !t.date) return out;
-    const stop = t.repeatUntil?.slice(0, 10);
-    let d = nextDate(t.date, t.repeat);
-    for (let i = 0; d && d <= until && i < 400; i++) {
-      if (stop && d > stop) break;
-      out.push(d);
-      d = nextDate(d, t.repeat);
-    }
-    return out;
-  }
+  const occurrences = (t: Task, until: string) => (t.repeatSpawned || !t.date ? [] : upcoming(t, until));
+  // Durée de chaque occurrence (fenêtre comprise) : > 0 = affichée en barre sur plusieurs jours, à placer
+  const spanOf = (t: Task) => seriesOf(t)?.span ?? 0;
+  // Horaire des occurrences à venir : seulement s'il a été choisi à la main
+  const occTime = (t: Task) => { const a = advanceOf(t.props); return a ? { start: a.startTime ?? "", end: a.endTime ?? "" } : isAuto(t) || spanOf(t) > 0 ? { start: "", end: "" } : { start: t.startTime, end: t.endTime }; };
 
   // Occurrences à venir des tâches d'un seul jour, affichées en discret
-  const ghostsOn = (k: string) => visible.filter((t) => !multiTask(t) && occurrences(t, k).includes(k));
+  const ghostsOn = (k: string) => visible.filter((t) => t.repeat && spanOf(t) === 0 && occurrences(t, k).includes(k));
 
   // Blocs de 50 min : pris par les tâches du jour (toutes catégories) / dispo entre les événements
   const blocksOf = (k: string) => {
@@ -492,7 +496,7 @@ export default function Planning() {
   const shareOn = (t: Task, k: string) => {
     const s0 = day(t), e0 = endDay(t);
     if (!s0) return 0;
-    if (!multiTask(t)) return s0 === k || occurrences(t, k).includes(k) ? totalBlocks(t) : 0;
+    if (!multiTask(t)) return s0 === k || (spanOf(t) === 0 && occurrences(t, k).includes(k)) ? totalBlocks(t) : 0;
     if (k < s0 || k > e0!) return 0;
     const alloc = taskAlloc(t.props);
     if (alloc && Object.keys(alloc).every((d) => d >= s0 && d <= e0!)) return Number(alloc[k]) || 0;
@@ -513,8 +517,11 @@ export default function Planning() {
   };
   // Créneaux des tâches à horaire du jour (+ 10 min de pause après chacune)
   const timedBusy = (k: string, except: Set<string>): [number, number][] =>
-    tasks.filter((t) => !except.has(t.id) && !multiTask(t) && t.startTime && (day(t) === k || (!isAuto(t) && occurrences(t, k).includes(k))))
-      .map((t) => { const s = minOf(t.startTime); return [s, (t.endTime ? minOf(t.endTime) : s + 60) + 10] as [number, number]; })
+    tasks.filter((t) => !except.has(t.id)).flatMap((t) => [
+      ...(!multiTask(t) && t.startTime && day(t) === k ? [{ start: t.startTime, end: t.endTime }] : []),
+      ...(t.repeat && spanOf(t) === 0 && occTime(t).start && occurrences(t, k).includes(k) ? [occTime(t)] : []),
+    ])
+      .map((o) => { const s = minOf(o.start); return [s, (o.end ? minOf(o.end) : s + 60) + 10] as [number, number]; })
       .concat(tasks.filter((t) => !except.has(t.id) && t.status !== "done" && onDay(t, k)).flatMap((t) => segsOn(t, k))
         .map((s) => [minOf(s.start), minOf(s.end) + 10] as [number, number]));
   // Horaires de chaque jour d'un projet, dans les créneaux libres (autour des RDV et de ce qui est déjà placé)
@@ -611,6 +618,101 @@ export default function Planning() {
   }
   // Tout ce qui est déjà occupé un jour donné par les tâches (horaires + créneaux calés), sauf `except`
   const busyOn = (except?: string) => (k: string) => timedBusy(k, new Set(except ? [except] : []));
+
+  // ── Absences : les tâches qui tombent pendant sont proposées avant le départ ──
+  function planAdvance(abs: Absence, away: Set<string>, evs: BusyEvent[], extra: Record<string, { busy: [number, number][]; used: number }>): AdvPlan {
+    const inside = (a: string, b: string) => a >= abs.start && b <= abs.end;
+    const items: AdvItem[] = [];
+    for (const t of tasks) {
+      const s0 = day(t), e0 = endDay(t) ?? s0;
+      if (s0 && t.status !== "done" && t.status !== "waiting" && inside(s0, e0!)) items.push({ key: t.id, t, for: s0, ...(e0 !== s0 ? { end: e0! } : {}), row: true, slot: null });
+      if (t.repeat) {
+        const span = spanOf(t);
+        for (const d of occurrences(t, abs.end)) if (inside(d, shiftDay(d, span))) items.push({ key: `${t.id}@${d}`, t, for: d, ...(span ? { end: shiftDay(d, span) } : {}), row: false, slot: null });
+      }
+    }
+    items.sort((a, b) => a.for.localeCompare(b.for));
+    // Jours possibles : les 10 derniers jours travaillés avant le départ, au plus tôt aujourd'hui
+    const days: string[] = [];
+    for (let k = shiftDay(abs.start, -1); k >= today && days.length < 10; k = shiftDay(k, -1)) if (!away.has(k) && workWindow(k, blockCfg!).on) days.push(k);
+    for (const it of items) {
+      const n = totalBlocks(it.t), o = occTime(it.t);
+      const min = o.start && o.end > o.start ? minOf(o.end) - minOf(o.start) : blocksMinutes(n);
+      if (!min) continue;
+      // Le jour le moins chargé d'abord, pour ne pas tout entasser la veille du départ ; la place des tâches déjà prévues est gardée
+      const room = (k: string) => freeBlocks(k, evs, blockCfg!) - usedOn(k) - (extra[k]?.used ?? 0);
+      for (const k of days.filter((d) => room(d) >= n).sort((a, b) => room(b) - room(a))) {
+        const x = (extra[k] ??= { busy: [], used: 0 });
+        const s = findSlot(k, min, evs, [...timedBusy(k, new Set()), ...x.busy], blockCfg!, nowMin(k));
+        if ("error" in s) continue;
+        it.slot = { day: k, ...s };
+        x.busy.push([minOf(s.start), minOf(s.end) + 10]); x.used += n;
+        break;
+      }
+    }
+    return { ...abs, items, lastDay: days[0] ?? null };
+  }
+  const absKey = (a: Absence) => `${a.start}_${a.end}`;
+  const awayRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!blockCfg) return;
+    let stop = false;
+    horizonEvents().then((evs) => {
+      if (stop) return;
+      const list = findAbsences(today, 60, blockCfg, evs, blockedDays).filter((a) => !advHidden.includes(absKey(a)));
+      const away = new Set<string>();
+      for (const a of list) for (let k = a.start; k <= a.end; k = shiftDay(k, 1)) away.add(k);
+      awayRef.current = away;
+      const extra = {};
+      setAdvPlans(list.filter((a) => a.start > today).map((a) => planAdvance(a, away, evs, extra)).filter((p) => p.items.length && p.lastDay));
+    }).catch(() => {});
+    return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockCfg, tasks, events, booking?.blocked, advHidden]);
+  function hideAbsence(a: Absence) {
+    const next = [...advHidden, absKey(a)].slice(-50);
+    setAdvHidden(next); setAdvOpen(null);
+    try { localStorage.setItem("planning-abs-ignored", JSON.stringify(next)); } catch {}
+  }
+  async function applyAdvance() {
+    if (!advOpen || advOpen.busy) return;
+    const { plan, on } = advOpen;
+    setAdvOpen({ ...advOpen, busy: true, error: "" });
+    try {
+      // Repart de la base à jour : une occurrence déjà avancée depuis un autre appareil n'est pas créée deux fois
+      const fresh = await api<Task[]>("tasks");
+      const chosen = plan.items.filter((i) => on.has(i.key));
+      for (const id of [...new Set(chosen.map((i) => i.t.id))]) {
+        const t = fresh.find((x) => x.id === id);
+        if (!t || t.repeatSpawned || t.status === "done") continue;
+        const p = propsOf(t), skips = new Set(skipsOf(t.props));
+        const base = { ...p };
+        for (const k of [AUTO_PROP, SLOTS_PROP, ALLOC_PROP, DEADLINE_PROP]) delete base[k];
+        const place = (i: AdvItem) => ({ date: i.slot?.day ?? plan.lastDay, endDate: null, startTime: i.slot?.start ?? "", endTime: i.slot?.end ?? "" });
+        for (const i of chosen.filter((x) => x.t.id === id && !x.row)) {
+          if (skips.has(i.for)) continue;
+          const own: Record<string, unknown> = { ...base, [ADVANCE_PROP]: { for: i.for } satisfies Advance, ...(i.slot ? { [AUTO_PROP]: true } : {}) };
+          delete own[WINDOW_PROP]; delete own[SKIP_PROP];
+          await api("tasks", "POST", {
+            title: t.title, notes: t.notes, category: t.category, status: "todo", ...place(i), props: JSON.stringify(own),
+            subtasks: JSON.stringify(subsOf(t).map((s) => ({ ...s, done: false, deliveryId: undefined }))),
+          });
+          // Noté tout de suite après chaque création : une coupure au milieu ne crée pas de doublon
+          skips.add(i.for);
+          await api(`tasks/${id}`, "PATCH", { props: JSON.stringify({ ...p, [SKIP_PROP]: [...skips].sort() }) });
+        }
+        const row = chosen.find((x) => x.t.id === id && x.row);
+        if (row && day(t) === row.for) {
+          const o = occTime(t), adv: Advance = advanceOf(t.props) ?? { for: row.for, ...(row.end ? { end: row.end } : {}), startTime: o.start, endTime: o.end };
+          await api(`tasks/${id}`, "PATCH", { ...place(row), props: JSON.stringify({ ...base, ...(skips.size ? { [SKIP_PROP]: [...skips].sort() } : {}), [ADVANCE_PROP]: adv, ...(row.slot ? { [AUTO_PROP]: true } : {}) }) });
+        }
+      }
+      setAdvOpen(null);
+    } catch {
+      setAdvOpen((o) => o && { ...o, busy: false, error: "Tout n'a pas pu être enregistré. Ferme et rouvre ce panneau pour voir ce qui reste." });
+    }
+    await loadTasks();
+  }
 
   // ── Prochaine dispo pour bosser (au moins 1 bloc libre) ──
   const [nextDispo, setNextDispo] = useState<{ day: string; start: string; free: number } | null | undefined>(undefined);
@@ -752,25 +854,37 @@ export default function Planning() {
   // Tâche Clients terminée : demander quelle(s) vidéo(s) Frame.io correspondent
   const [linking, setLinking] = useState<Task | null>(null);
   const [linkSub, setLinkSub] = useState<Sub | null>(null);
+  // Propriétés de la tâche, avec sa fenêtre mémorisée si elle est répétitive et pas encore calée (ex. mardi → vendredi)
+  function keepWindow(t: Partial<Task>): Record<string, unknown> {
+    const p = propsOf(t), s0 = t.date?.slice(0, 10), e0 = t.endDate?.slice(0, 10);
+    if (t.repeat && !windowOf(t.props) && s0 && e0 && e0 > s0 && !Object.keys(slotsOf(t)).length) p[WINDOW_PROP] = { start: s0, end: e0 };
+    return p;
+  }
   // Glisser un créneau de projet : même jour = nouvelle heure ; autre jour = les blocs du jour suivent
   // « Caler sur le planning » depuis la fiche : réglages par défaut (dès aujourd'hui ou le début de la tâche, 50 %, marge 2 jours)
   async function calerTask(t: Task): Promise<string> {
     if (!blockCfg) return "";
     const evs = await horizonEvents();
-    const d0 = day(t), start = d0 && d0 > today ? d0 : today, prev = taskDeadline(t.props);
-    const est = estimateFinish({ total: totalBlocks(t), start, events: evs, cfg: blockCfg, usedOn: (k) => usedOn(k, t.id), share: prev?.share ?? 0.5, margin: 2, horizon: 150, items: subsOf(t).filter((x) => !x.done).map((x) => Number(x.blocks) || 0) });
+    // Tâche répétitive à placer dans une fenêtre : on la cale dedans, et la fenêtre est gardée pour les fois suivantes
+    const kept = keepWindow(t), win = windowOf(JSON.stringify(kept));
+    const d0 = win?.start ?? day(t), start = d0 && d0 > today ? d0 : today, prev = taskDeadline(t.props);
+    // Jours d'absence : comptés comme off
+    const cfg: BlockConfig = { ...blockCfg, offs: { ...offsOf(blockCfg), days: { ...offsOf(blockCfg).days, ...Object.fromEntries([...awayRef.current].map((k) => [k, "day" as OffKind])) } } };
+    const estimate = (share: number) => estimateFinish({ total: totalBlocks(t), start, events: evs, cfg, usedOn: (k) => usedOn(k, t.id), share, margin: 2, horizon: 150, items: subsOf(t).filter((x) => !x.done).map((x) => Number(x.blocks) || 0) });
+    let est = estimate(prev?.share ?? 0.5);
+    if (win && (!est.last || est.last > win.end)) est = estimate(1);
     if (!est.complete || !est.first || !est.last) return "Pas assez de blocs libres pour caler cette tâche.";
-    const slots = await slotsFor(est.alloc, t.id, blockCfg, subsOf(t));
+    const slots = await slotsFor(est.alloc, t.id, cfg, subsOf(t));
     const segs = slots[est.first] ?? [];
     const one = est.first === est.last && segs.length === 1 && !segs[0].sub ? segs[0] : undefined;
     const patch: Partial<Task> = {
       date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: one?.start ?? "", endTime: one?.end ?? "",
-      props: JSON.stringify({ ...propsOf(t), [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: prev?.share ?? 0.5 } }),
+      props: JSON.stringify({ ...kept, [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: prev?.share ?? 0.5 } }),
     };
     await move(t.id, patch);
     setViewing((v) => (v && v.id === t.id ? { ...v, ...patch } as Task : v));
     const f = (x: string) => new Date(x + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" });
-    return `Calé : fini le ${f(est.last)}, client le ${f(est.client!)}.`;
+    return `Calé : fini le ${f(est.last)}, client le ${f(est.client!)}.${win && est.last > win.end ? " Attention, ça déborde de ta fenêtre." : ""}`;
   }
   async function moveSlot(t: Task, from: string, idx: number, to: string, start: string, end: string) {
     const p = propsOf(t), slots = { ...slotsOf(t) }, alloc = { ...(taskAlloc(t.props) ?? {}) };
@@ -831,6 +945,18 @@ export default function Planning() {
     let props = edit.props;
     if (old && slotted(old) && ((edit.date || "").slice(0, 10) !== (old.date ?? "").slice(0, 10) || (endDate ?? "").slice(0, 10) !== (old.endDate ?? "").slice(0, 10)) && JSON.stringify(slotsOf(edit)) === JSON.stringify(slotsOf(old))) {
       const p = propsOf(edit); delete p[SLOTS_PROP]; delete p[ALLOC_PROP]; delete p[AUTO_PROP]; props = JSON.stringify(p);
+    }
+    {
+      const p = propsOf({ props }), s0 = (edit.date || "").slice(0, 10), was = old ? windowOf(JSON.stringify(keepWindow(old))) : null;
+      if (!edit.repeat) { delete p[WINDOW_PROP]; delete p[SKIP_PROP]; }
+      // Calée à la main sur un jour de sa fenêtre : la fenêtre reste pour les fois suivantes
+      else if (old && !windowOf(old.props) && was && !endDate && s0 >= was.start && s0 <= was.end) p[WINDOW_PROP] ??= was;
+      // Nouvelle période choisie à la main : c'est elle la fenêtre
+      else if (!override && old && endDate && (s0 !== day(old) || endDate.slice(0, 10) !== endDay(old))) delete p[WINDOW_PROP];
+      // Remise au jour prévu ou après : ce n'est plus « à l'avance »
+      const a = advanceOf(props);
+      if (a && (!s0 || s0 >= a.for)) delete p[ADVANCE_PROP];
+      if (props !== undefined || Object.keys(p).length) props = JSON.stringify(p);
     }
     const body = {
       ...edit, props, date: edit.date || null, endDate,
@@ -913,8 +1039,8 @@ export default function Planning() {
     if (opts.tasks) {
       onCal.filter((t) => multiTask(t) && !(opts.skipSlotted && fullySlotted(t))).forEach((t) => add(`t-${t.id}`, day(t)!, endDay(t)!, { task: t }));
       // Prochaines occurrences d'une tâche répétitive sur plusieurs jours : même durée, en pointillé
-      onCal.filter((t) => multiTask(t) && t.repeat && !t.repeatSpawned).forEach((t) => {
-        const len = Math.round((Date.parse(endDay(t)!) - Date.parse(day(t)!)) / 864e5);
+      onCal.filter((t) => t.repeat && !t.repeatSpawned && spanOf(t) > 0).forEach((t) => {
+        const len = spanOf(t);
         for (const d of occurrences(t, last)) {
           const end = isoDay(addDays(new Date(d + "T00:00"), len));
           add(`g-${t.id}-${d}`, d, end, { task: t, ghost: true });
@@ -950,7 +1076,7 @@ export default function Planning() {
     if (sp.ghost)
       return (
         <div className={`${cls} chip task ghost`} style={pos} title={`${t.title} · ${REPEATS[t.repeat]}`} onClick={(e) => { e.stopPropagation(); setViewing(t); }}>
-          <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.title}</span>
+          <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.title} · à placer</span>
         </div>
       );
     return (
@@ -975,7 +1101,7 @@ export default function Planning() {
 
   const TaskChip = ({ t, late }: { t: Task; late?: boolean }) => (
     <div
-      className={`chip task ${t.status} ${late ? "late" : lateDays(t) ? "overdue" : timeOver(t) ? "late-now" : ""}`}
+      className={`chip task ${t.status} ${late ? "late" : lateDays(t) ? "overdue" : timeOver(t) ? "late-now" : ""} ${advOf(t) ? "adv" : ""}`}
       style={catStyle(t)}
       draggable
       onDragStart={(e) => e.dataTransfer.setData("id", t.id)}
@@ -994,6 +1120,7 @@ export default function Planning() {
       {!late && timeOver(t) && <span className="late-badge"><AlertTriangle size={10} strokeWidth={2.5} /> en retard</span>}
       {late && <span className="late-badge"><AlertTriangle size={10} strokeWidth={2.5} /> {lateLabel(lateDays(t))}</span>}
       {t.repeat && <Repeat size={11} className="rep" aria-label={REPEATS[t.repeat]} />}
+      <AdvTag t={t} />
     </div>
   );
 
@@ -1057,6 +1184,16 @@ export default function Planning() {
           ) : <span className="muted">Aucune dispo d&apos;au moins 1 bloc dans les 30 prochains jours.</span>}
         </div>
       )}
+
+      {advPlans.map((p) => (
+        <div key={absKey(p)} className="next-dispo abs-banner">
+          <CalendarCheck size={15} />
+          <span>Pas dispo {p.start === p.end ? `le ${dispoDay(p.start)}` : `du ${dispoDay(p.start)} au ${dispoDay(p.end)}`} : <b>{p.items.length} tâche{p.items.length > 1 ? "s" : ""} à faire à l&apos;avance</b></span>
+          <span style={{ flex: 1 }} />
+          <button className="primary" onClick={() => setAdvOpen({ plan: p, on: new Set(p.items.filter((i) => i.slot).map((i) => i.key)) })}>Caler avant</button>
+          <button className="ghost" title="Ne plus proposer pour cette période" onClick={() => hideAbsence(p)}><X size={14} /></button>
+        </div>
+      ))}
 
       {notice && !showCals && <div className="notice" onClick={() => setNotice("")}>{notice} <X size={13} /></div>}
       {calErrors.length > 0 && (
@@ -1214,7 +1351,7 @@ export default function Planning() {
                           <span className="st" onClick={(x) => { x.stopPropagation(); move(t.id, { status: NEXT_STATUS[t.status] ?? "todo" }); }}>
                             {t.status === "done" && <Check size={9} strokeWidth={3.5} />}
                           </span>
-                          <span><b>{t.startTime}</b> {t.title}{timeOver(t) && <span className="late-badge"><AlertTriangle size={9} strokeWidth={2.5} /> en retard</span>}</span>
+                          <span><b>{t.startTime}</b> {t.title}<AdvTag t={t} />{timeOver(t) && <span className="late-badge"><AlertTriangle size={9} strokeWidth={2.5} /> en retard</span>}</span>
                         </div>
                       );
                     })}
@@ -1257,7 +1394,7 @@ export default function Planning() {
                       {onCal.filter((t) => !multiTask(t) && !timed(t) && !segsOn(t, k).length && onDay(t, k)).map((t) => <TaskChip key={t.id} t={t} />)}
                       {ghostsOn(k).map((t) => (
                         <div key={`g-${t.id}`} className="chip task ghost" title={`${t.title} · ${REPEATS[t.repeat]}`} onClick={(e) => { e.stopPropagation(); setViewing(t); }}>
-                          <Repeat size={11} className="rep-lead" /><span className="chip-text">{t.startTime && `${t.startTime} `}{t.title}</span>
+                          <Repeat size={11} className="rep-lead" /><span className="chip-text">{occTime(t).start && `${occTime(t).start} `}{t.title}</span>
                         </div>
                       ))}
                     </div>
@@ -1283,7 +1420,7 @@ export default function Planning() {
                 {t.status === "done" && <Check size={12} strokeWidth={3.5} />}
               </span>
               <div className="todo-text">
-                <b>{t.title || "Sans titre"}</b>
+                <b>{t.title || "Sans titre"}<AdvTag t={t} /></b>
                 <span className="muted small">
                   {t.startTime && <><Clock size={11} /> {t.startTime}{t.endTime ? `–${t.endTime}` : ""} · </>}
                   <span style={{ color: catColor(t) }}>{t.category}</span>
@@ -1333,7 +1470,7 @@ export default function Planning() {
                         {i.seg && i.task && (
                           <span className="seg-check" onClick={(x) => { x.stopPropagation(); toggleSeg(i.task!, i.seg!); }}>{segDone(i.task, i.seg) ? <Check size={11} strokeWidth={3} /> : null}</span>
                         )}
-                        <b>{i.time}</b> {i.label}
+                        <b>{i.time}</b> {i.label}{i.task && <AdvTag t={i.task} />}
                       </div>
                     ))}
                   </div>
@@ -1394,7 +1531,7 @@ export default function Planning() {
               <div className="row"><strong>{s.label}</strong><span className="muted">{visible.filter((t) => t.status === s.key).length}</span></div>
               {visible.filter((t) => t.status === s.key).map((t) => (
                 <div key={t.id} className="card task-card" style={catStyle(t)} draggable onDragStart={(e) => e.dataTransfer.setData("id", t.id)} onClick={() => setViewing(t)}>
-                  <div>{t.title}{latePill(t) && <span className="late-pill" style={{ marginLeft: 6 }}><AlertTriangle size={10} strokeWidth={2.5} /> {latePill(t)}</span>}{!latePill(t) && <Countdown t={t} />}</div>
+                  <div>{t.title}<AdvTag t={t} />{latePill(t) && <span className="late-pill" style={{ marginLeft: 6 }}><AlertTriangle size={10} strokeWidth={2.5} /> {latePill(t)}</span>}{!latePill(t) && <Countdown t={t} />}</div>
                   <Progress t={t} />
                   <div className="row" style={{ marginTop: 4 }}>
                     <span className="tag" style={{ color: COLORS[t.category] }}>{t.category}</span>
@@ -1504,6 +1641,34 @@ export default function Planning() {
           </div>
         </div>
       )}
+
+      {advOpen && (() => {
+        const { plan, on } = advOpen;
+        const flip = (k: string) => { const n = new Set(on); if (n.has(k)) n.delete(k); else n.add(k); setAdvOpen({ ...advOpen, on: n }); };
+        return (
+          <div className="overlay" onClick={() => !advOpen.busy && setAdvOpen(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: 0 }}>À faire à l&apos;avance</h3>
+              <p className="muted small">Ces tâches tombent {plan.start === plan.end ? `le ${dispoDay(plan.start)}` : `entre le ${dispoDay(plan.start)} et le ${dispoDay(plan.end)}`}, quand tu n&apos;es pas dispo. Décoche celles que tu ne veux pas avancer.</p>
+              <div className="plan-list">
+                {plan.items.map((i) => (
+                  <label key={i.key} className="plan-row adv-row">
+                    <input type="checkbox" checked={on.has(i.key)} onChange={() => flip(i.key)} />
+                    <b>{i.slot ? `${dispoDay(i.slot.day)} ${i.slot.start}` : `${dispoDay(plan.lastDay!)}, sans horaire`}</b>
+                    <span>{i.t.title}</span>
+                    <span className="muted small">prévue le {dispoDay(i.for)}{i.slot || !totalBlocks(i.t) ? "" : " · aucun créneau libre avant"}</span>
+                  </label>
+                ))}
+              </div>
+              {advOpen.error && <p className="neg small">{advOpen.error}</p>}
+              <div className="row">
+                <button className="primary" disabled={!on.size || advOpen.busy} onClick={applyAdvance}><Check size={16} /> {advOpen.busy ? "…" : `Caler ${on.size} tâche${on.size > 1 ? "s" : ""}`}</button>
+                <button disabled={advOpen.busy} onClick={() => setAdvOpen(null)}>Annuler</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {dayPlan && (
         <div className="overlay" onClick={() => setDayPlan(null)}>
@@ -1637,6 +1802,22 @@ export default function Planning() {
                 <label>Jusqu&apos;au (facultatif)<input id="task-until" type="date" value={edit.repeatUntil?.slice(0, 10) ?? ""} min={edit.date ?? undefined} onChange={(e) => setEdit({ ...edit, repeatUntil: e.target.value || null })} /></label>
               </div>
             )}
+            {edit.date && edit.repeat && (() => {
+              const w = windowOf(edit.props), d = edit.date!.slice(0, 10);
+              const setW = (v: { start: string; end: string } | null) => { const p = propsOf(edit); if (v) p[WINDOW_PROP] = v; else delete p[WINDOW_PROP]; setEdit({ ...edit, props: JSON.stringify(p) }); };
+              if (!w && edit.endDate && !slotted(edit as Task)) return <p className="muted small" style={{ margin: 0 }}>Les fois suivantes, elle revient « à placer » sur la même période, sans jour ni horaire figé.</p>;
+              const mon = isoDay(monday(new Date(d + "T12:00")));
+              return (
+                <div className="row">
+                  <label className="check"><input id="task-window" type="checkbox" checked={!!w} onChange={(e) => setW(e.target.checked ? { start: d < mon ? d : mon, end: d > shiftDay(mon, 4) ? d : shiftDay(mon, 4) } : null)} /> Jour libre à chaque fois</label>
+                  {w && <>
+                    <label>Entre le<input id="task-window-start" type="date" value={w.start} onChange={(e) => e.target.value && setW({ start: e.target.value, end: w.end < e.target.value ? e.target.value : w.end })} /></label>
+                    <label>et le<input id="task-window-end" type="date" value={w.end} min={w.start} onChange={(e) => e.target.value >= w.start && setW({ ...w, end: e.target.value })} /></label>
+                    <span className="muted small">Les fois suivantes, elle revient « à placer » entre ces jours, sans jour ni horaire figé.</span>
+                  </>}
+                </div>
+              );
+            })()}
             <div className="row">
               <label>Statut
                 <select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
@@ -1709,7 +1890,7 @@ export default function Planning() {
                         saveEdit({
                         ...edit,
                         date: est.first, endDate: est.last !== est.first ? est.last : null, startTime: one?.start ?? "", endTime: one?.end ?? "",
-                        props: JSON.stringify({ ...propsOf(edit), [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
+                        props: JSON.stringify({ ...keepWindow(edit), [AUTO_PROP]: !!one, [ALLOC_PROP]: est.alloc, [SLOTS_PROP]: one ? {} : slots, [DEADLINE_PROP]: { plan: est.last, client: est.client, share: est.share } }),
                       }); }}
                     />
                   )}
@@ -2195,7 +2376,7 @@ function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onS
           <span className="tv-cat"><span className="dot" style={{ background: color }} />{t.category}</span>
           <button className="ghost tv-close" aria-label="Fermer" onClick={onClose}><X size={18} /></button>
         </div>
-        <h2 className={`tv-title ${t.status === "done" ? "done" : ""}`}>{t.title || "Sans titre"}</h2>
+        <h2 className={`tv-title ${t.status === "done" ? "done" : ""}`}>{t.title || "Sans titre"}<AdvTag t={t} /></h2>
 
         <div className="tv-status">
           {STATUSES.map((st) => (
@@ -2211,6 +2392,8 @@ function TaskView({ t, color, late, filled, vals, onClose, onEdit, onStatus, onS
           <dt><Calendar size={14} /> {e0 && e0 !== s0 ? "Période" : "Date"}</dt>
           <dd>{s0 ? <>{e0 && e0 !== s0 ? <>{longDay(s0)} <span className="muted">→</span> {longDay(e0)}</> : longDay(s0)} <span className="tv-left">{remainingLabel(t, isoDay(new Date())).text}</span></> : <span className="muted">Sans date</span>}</dd>
           {t.startTime && <><dt><Clock size={14} /> Horaire</dt><dd>{t.startTime}{t.endTime ? ` – ${t.endTime}` : ""}</dd></>}
+          {advOf(t) && <><dt><CalendarCheck size={14} /> Prévue le</dt><dd>{longDay(advOf(t)!.for)} <span className="muted">· pendant ton absence</span></dd></>}
+          {t.repeat && windowOf(t.props) && <><dt><Calendar size={14} /> Fenêtre</dt><dd>{longDay(windowOf(t.props)!.start)} <span className="muted">→</span> {longDay(windowOf(t.props)!.end)}</dd></>}
           {t.repeat && <><dt><Repeat size={14} /> Répétition</dt><dd>{REPEATS[t.repeat]}{t.repeatUntil ? ` · jusqu'au ${longDay(t.repeatUntil)}` : ""}</dd></>}
           {filled.map((p) => <Fragment key={p.id}><dt>{PROP_ICONS[p.type]} {p.name}</dt><dd>{show(p)}</dd></Fragment>)}
         </dl>

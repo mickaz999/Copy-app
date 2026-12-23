@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { clean, delegate, ModelName } from "@/lib/models";
 import { db } from "@/lib/db";
-import { addDaysISO, daysBetween, nextDate } from "@/lib/repeat";
+import { ADVANCE_PROP, SKIP_PROP, WINDOW_PROP, addDaysISO, advanceOf, seriesOf, skipsOf, upcoming, windowOf } from "@/lib/repeat";
 import { removeTaskBlock, syncTaskBlock } from "@/lib/block";
 import { syncTaskToComments } from "@/lib/deliveryTasks";
 
@@ -39,23 +39,29 @@ export async function DELETE(_: Request, { params }: P) {
 // Tâche répétitive terminée : crée la suivante (une seule fois)
 async function spawnNext(t: Awaited<ReturnType<typeof db.task.findUniqueOrThrow>>) {
   if (t.status !== "done" || !t.repeat || t.repeatSpawned || !t.date) return false;
-  const start = t.date.toISOString().slice(0, 10);
-  const next = nextDate(start, t.repeat);
-  if (!next || (t.repeatUntil && next > t.repeatUntil.toISOString().slice(0, 10))) return false;
-  const span = t.endDate ? daysBetween(start, t.endDate.toISOString()) : 0;
+  // La série repart du jour prévu (ou de la fenêtre), pas du jour où la tâche a été calée ou avancée
+  const row = { date: t.date.toISOString(), endDate: t.endDate?.toISOString() ?? null, props: t.props, repeat: t.repeat, repeatUntil: t.repeatUntil?.toISOString() ?? null };
+  const [next] = upcoming(row, "9999-12-31", 1);
+  if (!next) return false;
+  const span = seriesOf(row)!.span, win = windowOf(t.props), adv = advanceOf(t.props);
+  const skips = skipsOf(t.props).filter((d) => d > next);
   // Horaire posé par l'app (pas choisi à la main) : la suivante ne le garde pas, seuls ses blocs sont réservés
   // et le placement auto la cale là où il y a de la place. Un horaire forcé à la main est gardé.
   let props: Record<string, unknown> = {};
   try { props = JSON.parse(t.props || "{}"); } catch { props = {}; }
-  const keepTime = props.__auto !== true;
-  delete props.__auto; delete props.__slots; delete props.__alloc;
+  // Avancée pour une absence : la suivante retrouve son horaire d'origine. Avec une fenêtre : toujours à placer.
+  const time = win || span > 0 ? { startTime: "", endTime: "" }
+    : adv ? { startTime: adv.startTime ?? "", endTime: adv.endTime ?? "" }
+    : props.__auto !== true ? { startTime: t.startTime, endTime: t.endTime } : { startTime: "", endTime: "" };
+  for (const k of ["__auto", "__slots", "__alloc", "__deadline", WINDOW_PROP, ADVANCE_PROP, SKIP_PROP]) delete props[k];
+  if (skips.length) props[SKIP_PROP] = skips;
   const [created] = await db.$transaction([
     db.task.create({
       data: {
         title: t.title, notes: t.notes, category: t.category, props: JSON.stringify(props), status: "todo",
         // Sous-tâches reprises, toutes décochées, pour la prochaine occurrence
         subtasks: JSON.stringify(JSON.parse(t.subtasks || "[]").map((s: { done: boolean; deliveryId?: string }) => ({ ...s, done: false, deliveryId: undefined }))),
-        startTime: keepTime ? t.startTime : "", endTime: keepTime ? t.endTime : "",
+        ...time,
         repeat: t.repeat, repeatUntil: t.repeatUntil,
         date: new Date(next), endDate: span > 0 ? new Date(addDaysISO(next, span)) : null,
       },
