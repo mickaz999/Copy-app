@@ -2716,9 +2716,10 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .adv-tag { font-weight: 500; font-style: italic; opacity: .75; }
 .next-dispo.abs-banner { margin: 12px 0 0; }
 .abs-banner button { flex-shrink: 0; }
-.plan-row.adv-row { cursor: pointer; grid-template-columns: auto 150px 1fr auto; }
-@media (max-width: 760px) { .plan-row.adv-row { grid-template-columns: auto 1fr; } .plan-row.adv-row span { grid-column: 2; } }
-.plan-row.adv-row span:nth-child(3) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plan-row.adv-row { cursor: pointer; grid-template-columns: auto 150px minmax(0, 1fr); gap: 10px; }
+@media (max-width: 760px) { .plan-row.adv-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; } .plan-row.adv-row .adv-what { grid-column: 2; } }
+.plan-row.adv-row .adv-what { min-width: 0; overflow-wrap: anywhere; }
+.plan-row.adv-row .adv-what > div:first-child { color: var(--text); }
 .plan-row.adv-row input { width: auto; flex-shrink: 0; }
 /* Vignette : la mention passe sur sa propre ligne pour rester lisible */
 .chip.task.adv { flex-wrap: wrap; height: auto; row-gap: 0; }

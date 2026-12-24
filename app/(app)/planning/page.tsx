@@ -1655,8 +1655,10 @@ export default function Planning() {
                   <label key={i.key} className="plan-row adv-row">
                     <input type="checkbox" checked={on.has(i.key)} onChange={() => flip(i.key)} />
                     <b>{i.slot ? `${dispoDay(i.slot.day)} ${i.slot.start}` : `${dispoDay(plan.lastDay!)}, sans horaire`}</b>
-                    <span>{i.t.title}</span>
-                    <span className="muted small">prévue le {dispoDay(i.for)}{i.slot || !totalBlocks(i.t) ? "" : " · aucun créneau libre avant"}</span>
+                    <div className="adv-what">
+                      <div>{i.t.title}</div>
+                      <div className="muted small">prévue le {dispoDay(i.for)}{i.slot || !totalBlocks(i.t) ? "" : " · aucun créneau libre avant"}</div>
+                    </div>
                   </label>
                 ))}
               </div>
