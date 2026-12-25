@@ -2490,6 +2490,13 @@ body:has(.liv-dark-solo) { background: #0c0b0a; }
 .save-sheet .small { font-size: 12.5px; }
 .save-x { position: absolute; top: 12px; right: 12px; color: #a89e94; padding: 6px !important; }
 .save-ok { color: #5fd38f; }
+.save-steps { width: 100%; margin: 4px 0; padding-left: 22px; display: grid; gap: 10px; text-align: left; font-size: 15px; line-height: 1.4; }
+/* Avis Google, une fois tout téléchargé */
+.save-review { width: 100%; display: grid; justify-items: center; gap: 8px; margin-top: 8px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.save-review .stars { display: flex; gap: 4px; color: #ff6b00; }
+.save-review > b { font-size: 17px; }
+.save-review-go { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; border-radius: 999px; background: linear-gradient(135deg, #ffa25e, #ff6b00); color: #fff; font-weight: 700; text-decoration: none; }
+.save-review button.ghost { min-height: 44px; color: #a89e94; }
 .save-bar { width: 100%; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; margin: 4px 0; }
 .save-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffa25e, #ff6b00); transition: width .3s; }
 .save-go { width: 100%; justify-content: center; padding: 15px 0 !important; font-size: 16px; font-weight: 700; border-radius: 999px !important; margin-top: 6px; }
@@ -2725,3 +2732,8 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 .chip.task.adv { flex-wrap: wrap; height: auto; row-gap: 0; }
 .chip.task.adv .chip-text { flex: 1 1 0; min-width: 0; }
 .chip.task.adv .adv-tag { flex-basis: 100%; font-size: 10.5px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Page ouverte dans Instagram & co : sortie vers le vrai navigateur */
+.out-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border-radius: var(--r-ctrl); background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; box-shadow: var(--glow); }
+.out-card button.ghost { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; color: var(--text); }
+.out-card button.out-stay { color: var(--muted); font-size: 13px; }

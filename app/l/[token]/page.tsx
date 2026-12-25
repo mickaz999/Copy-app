@@ -255,7 +255,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
           {cur?.original && <SaveButton href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
           {cur?.locked && !cur.old && <span className="liv-locked" title="Le téléchargement s'ouvre une fois validé"><Download size={15} /> Téléchargement après validation</span>}
           </>}
-          {files.length > 1 && <SaveAll count={files.length} src={(i) => `${dl(files[i].v)}&url=1`} direct={(i) => dl(files[i].v)} fallback={downloadAll} label={`Tout télécharger (${files.length})`} noun={noun} />}
+          {files.length > 1 && <SaveAll reviewUrl={d.reviewUrl} count={files.length} src={(i) => `${dl(files[i].v)}&url=1`} direct={(i) => dl(files[i].v)} fallback={downloadAll} label={`Tout télécharger (${files.length})`} noun={noun} />}
         </div>
       </header>
 
@@ -682,7 +682,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
               Laisser un avis Google <ArrowUpRight size={15} />
             </a>
           )}
-          {d.download && files.length > 0 && <SaveAll count={files.length} src={(i) => `${dl(files[i])}&url=1`} direct={(i) => dl(files[i])} fallback={downloadFolder} label={`Télécharger ce dossier (${files.length})`} noun={files.every((x) => x.mediaType.startsWith("image")) ? "photos" : files.some((x) => x.mediaType.startsWith("image")) ? "fichiers" : "vidéos"} />}
+          {d.download && files.length > 0 && <SaveAll reviewUrl={d.reviewUrl} count={files.length} src={(i) => `${dl(files[i])}&url=1`} direct={(i) => dl(files[i])} fallback={downloadFolder} label={`Télécharger ce dossier (${files.length})`} noun={files.every((x) => x.mediaType.startsWith("image")) ? "photos" : files.some((x) => x.mediaType.startsWith("image")) ? "fichiers" : "vidéos"} />}
         </div>
       </header>
 

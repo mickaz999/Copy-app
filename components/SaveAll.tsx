@@ -1,20 +1,25 @@
 "use client";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Download, X } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Download, Star, X } from "lucide-react";
 
 // « Tout télécharger » pensé pour le téléphone.
 // iPhone / iPad : les fichiers sont préparés puis envoyés ensemble à la feuille de partage → « Enregistrer N vidéos » les met dans Photos.
 // Android : téléchargements à la suite (ils arrivent dans la galerie, dossier Téléchargements), avec suivi.
-// Ordinateur : comportement d'avant (fallback).
+// Ordinateur : téléchargements à la suite (fallback).
+// Android et ordinateur : le navigateur ne dit pas quand les fichiers sont arrivés, c'est le client qui le confirme.
+// L'avis Google n'est proposé qu'une fois tout enregistré.
 // `src(i)` renvoie l'adresse JSON { url, name, type } du fichier i (paramètre url=1 des routes de téléchargement).
 
-type Props = { count: number; src: (i: number) => string; direct: (i: number) => string; fallback: () => void; label: string; noun: string };
+type Props = { count: number; src: (i: number) => string; direct: (i: number) => string; fallback: () => void | Promise<void>; label: string; noun: string; reviewUrl?: string };
 type Step =
   | { s: "idle" }
+  | { s: "intro" }
   | { s: "prep"; i: number; total: number; pct: number }
   | { s: "ready"; files: File[]; next: number; total: number }
   | { s: "android"; i: number; total: number }
+  | { s: "launch" }
+  | { s: "wait" }
   | { s: "done"; total: number }
   | { s: "err"; msg: string };
 
@@ -22,7 +27,7 @@ type Step =
 const BATCH_BYTES = 1.2e9;
 const BATCH_FILES = 10;
 
-export default function SaveAll({ count, src, direct, fallback, label, noun }: Props) {
+export default function SaveAll({ count, src, direct, fallback, label, noun, reviewUrl }: Props) {
   const [step, setStep] = useState<Step>({ s: "idle" });
   const stop = useRef(false);
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
@@ -93,17 +98,30 @@ export default function SaveAll({ count, src, direct, fallback, label, noun }: P
       document.body.appendChild(f); setTimeout(() => f.remove(), 120_000);
       await new Promise((ok) => setTimeout(ok, 1800));
     }
-    setStep({ s: "done", total: count });
+    setStep(stop.current ? { s: "idle" } : { s: "wait" });
   }
 
+  // Ordinateur : fermer la fenêtre n'arrête pas les téléchargements
+  async function desktopAll() {
+    stop.current = false;
+    setStep({ s: "launch" });
+    await fallback();
+    if (!stop.current) setStep({ s: "wait" });
+  }
+
+  // Avis déjà ouvert depuis cet appareil : on ne redemande plus
+  const askReview = () => { try { return !!reviewUrl && !localStorage.getItem("liv-review-done"); } catch { return !!reviewUrl; } };
+  const reviewed = () => { try { localStorage.setItem("liv-review-done", "1"); } catch {} setTimeout(close); };
+
   function start() {
-    if (ios && canShareFiles()) return prepare(0);
+    if (ios && canShareFiles()) return setStep({ s: "intro" });
     if (android) return androidAll();
-    fallback();
+    desktopAll();
   }
   const close = () => { stop.current = true; setStep({ s: "idle" }); };
 
   const many = count > 1;
+  const lots = Math.ceil(count / BATCH_FILES); // au moins : les vidéos lourdes font plus de lots
   const e = noun === "fichiers" ? "s" : "es"; // accord : « prêts » / « prêtes »
   // Rendue dans <body> : une carte floutée au-dessus la coincerait sinon
   const sheet = (body: React.ReactNode) => createPortal(
@@ -119,6 +137,16 @@ export default function SaveAll({ count, src, direct, fallback, label, noun }: P
   return (
     <>
       <button onClick={start}><Download size={16} /> {label}</button>
+      {step.s === "intro" && sheet(<>
+        <b>Enregistrer tes {noun} sur ton iPhone</b>
+        <ol className="save-steps">
+          <li>Tes {noun} se préparent. Garde cette page ouverte.</li>
+          <li>Touche <b>« Enregistrer dans Photos »</b>.</li>
+          <li>Dans la fenêtre d&apos;Apple, touche <b>« Enregistrer {count} {noun} »</b>{lots > 1 ? " (le nombre change à chaque lot)" : ""}.</li>
+        </ol>
+        <span className="muted small">{lots > 1 ? `Il y a ${count} ${noun} : ça se fait en ${lots} enregistrements au moins, la suite se prépare toute seule.` : `Un seul enregistrement suffit, sauf si tes ${noun} sont très lourd${e} : la suite se prépare alors toute seule.`}</span>
+        <button className="primary save-go" onClick={() => prepare(0)}>C&apos;est parti</button>
+      </>)}
       {step.s === "prep" && sheet(<>
         <b>Préparation de tes {noun}…</b>
         <span className="muted">{step.i + 1} sur {step.total}{step.pct ? ` · ${Math.round(step.pct * 100)} %` : ""}</span>
@@ -138,11 +166,29 @@ export default function SaveAll({ count, src, direct, fallback, label, noun }: P
         <div className="save-bar"><i style={{ width: `${((step.i + 1) / step.total) * 100}%` }} /></div>
         <span className="muted small">Si ton téléphone demande d&apos;autoriser plusieurs téléchargements, accepte. Tes {noun} arrivent dans ta galerie (dossier Téléchargements).</span>
       </>)}
+      {step.s === "launch" && sheet(<>
+        <b>Lancement de tes téléchargements…</b>
+        <span className="muted">Si ton navigateur demande d&apos;autoriser plusieurs téléchargements, accepte.</span>
+      </>)}
+      {step.s === "wait" && sheet(<>
+        <Download size={30} />
+        <b>Tes {count} {noun} arrivent</b>
+        <span className="muted">Le téléchargement continue dans ton navigateur. Quand tout est arrivé, touche le bouton.</span>
+        <button className="primary save-go" onClick={() => setStep({ s: "done", total: count })}><CheckCircle2 size={17} /> J&apos;ai tout reçu</button>
+      </>)}
       {step.s === "done" && sheet(<>
         <CheckCircle2 size={30} className="save-ok" />
         <b>{many ? `Tes ${step.total} ${noun} sont enregistré${e}` : "C'est enregistré"}</b>
-        <span className="muted">{android ? "Retrouve-les dans ta galerie." : "Retrouve-les dans ta photothèque."}</span>
-        <button className="primary save-go" onClick={close}>Super</button>
+        <span className="muted">{android ? "Retrouve-les dans ta galerie." : ios ? "Retrouve-les dans ta photothèque." : "Retrouve-les dans ton dossier Téléchargements."}</span>
+        {askReview() ? (
+          <div className="save-review">
+            <span className="stars">{[0, 1, 2, 3, 4].map((i) => <Star key={i} size={20} fill="currentColor" strokeWidth={0} />)}</span>
+            <b>Le résultat te plaît ?</b>
+            <span className="muted">Quelques mots sur Google m&apos;aident énormément à faire connaître mon travail. Trente secondes suffisent.</span>
+            <a className="save-review-go" href={reviewUrl} target="_blank" rel="noreferrer" onClick={reviewed}>Laisser un avis Google <ArrowUpRight size={17} /></a>
+            <button className="ghost" onClick={close}>Plus tard</button>
+          </div>
+        ) : <button className="primary save-go" onClick={close}>Super</button>}
       </>)}
       {step.s === "err" && sheet(<>
         <b>Petit souci</b>
