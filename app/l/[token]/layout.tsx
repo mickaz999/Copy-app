@@ -1,5 +1,5 @@
 import OpenOutside from "@/components/OpenOutside";
-import { inAppPhone } from "@/lib/inApp";
+import { inAppExit } from "@/lib/inApp";
 import DeadLink from "@/components/DeadLink";
 import { isLegacy } from "@/lib/site";
 import type { Metadata } from "next";
@@ -17,6 +17,6 @@ export async function generateMetadata({ params }: { params: { token: string } }
 
 export default function Layout({ children, params }: { children: React.ReactNode; params: { token: string } }) {
   if (isLegacy(params.token, 16)) return <DeadLink />;
-  const phone = inAppPhone();
-  return phone ? <OpenOutside phone={phone}>{children}</OpenOutside> : children;
+  const exit = inAppExit(`/l/${encodeURIComponent(decodeURIComponent(params.token))}`);
+  return exit ? <OpenOutside {...exit}>{children}</OpenOutside> : children;
 }

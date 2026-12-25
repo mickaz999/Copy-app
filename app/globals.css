@@ -2735,5 +2735,8 @@ button.primary.save-go { box-shadow: 0 10px 30px rgba(255, 107, 0, .35); }
 
 /* Page ouverte dans Instagram & co : sortie vers le vrai navigateur */
 .out-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border-radius: var(--r-ctrl); background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; box-shadow: var(--glow); }
+.out-steps { display: grid; gap: 8px; padding: 16px; border-radius: 14px; background: rgba(255, 255, 255, .06); }
+.out-steps ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.out-steps svg { vertical-align: -4px; }
 .out-card button.ghost { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; color: var(--text); }
 .out-card button.out-stay { color: var(--muted); font-size: 13px; }
