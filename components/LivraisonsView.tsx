@@ -9,6 +9,7 @@ import { copyText } from "@/lib/copy";
 import VoiceButton from "@/components/VoiceButton";
 import VoicePlayer from "@/components/VoicePlayer";
 import R2Uploader from "@/components/R2Uploader";
+import PhotoThumbs from "@/components/PhotoThumbs";
 import R2Usage from "@/components/R2Usage";
 
 type Project = { accountId: string; account: string; workspace: string; id: string; name: string; rootFolderId: string };
@@ -326,7 +327,7 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
             )}
             {d.storage === "r2" && (d.purgedAt
               ? <p className="muted small">Fichiers supprimés (30 jours après l&apos;envoi). Crée une nouvelle livraison pour renvoyer.</p>
-              : <R2Uploader d={d} replace={r2Replace?.id === d.id ? r2Replace : null} onMsg={setMsg} onDone={() => { load().catch(() => {}); }} />)}
+              : <><PhotoThumbs d={d} onMsg={setMsg} onDone={() => { load().catch(() => {}); }} /><R2Uploader d={d} replace={r2Replace?.id === d.id ? r2Replace : null} onMsg={setMsg} onDone={() => { load().catch(() => {}); }} /></>)}
             {r2Replace?.id === d.id && <div className="row"><button className="ghost small" onClick={() => setR2Replace(null)}>Ne plus remplacer « {r2Replace.name} » (ajouter des fichiers)</button></div>}
             {d.mode !== "frame" && <VoiceNote d={d} reload={load} onMsg={setMsg} />}
             </div>}

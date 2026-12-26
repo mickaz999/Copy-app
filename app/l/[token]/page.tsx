@@ -3,6 +3,7 @@ import { tokenOf } from "@/lib/site";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, X, ArrowUpRight, ChevronLeft, Mic, Square, Star, CheckCircle2, Download, MessageSquare, Clock, Folder, FileImage, Film, ChevronRight, Layers, Heart, MessageCircle, Send, Bookmark, Music2, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Play, Pause, SkipForward, Volume2, Settings, Maximize, Subtitles, RectangleHorizontal } from "lucide-react";
 import Logo from "@/components/Logo";
+import WallMedia, { FullPhoto, type WallState } from "@/components/WallMedia";
 import Steps from "@/components/Steps";
 import LivLoader, { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
@@ -60,6 +61,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
   // Format réel de chaque vignette (largeur / hauteur), pour une galerie qui respecte vertical / horizontal
   const [ratios, setRatios] = useState<Record<number, number>>({});
   const setR = (v: number, w: number, h: number) => w && h && setRatios((r) => (r[v] ? r : { ...r, [v]: Math.min(2.4, Math.max(.45, w / h)) }));
+  // Aperçus de la galerie : le client voit que ça charge, que c'est lent, ou que ça a échoué
+  const [wm, setWm] = useState<Record<number, WallState>>({});
   const [playing, setPlaying] = useState(false);
   // Sur ordinateur, vidéo verticale : lecteur + aperçu réseau côte à côte
   const [wide, setWide] = useState(false);
@@ -226,7 +229,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
   return (
     <div className="liv dark" onContextMenu={(e) => { if ((e.target as HTMLElement).closest("video, img, .liv-wcard, .mock-screen")) e.preventDefault(); }} onDragStart={(e) => { if ((e.target as HTMLElement).closest("video, img")) e.preventDefault(); }}>
       {/* Fond : vignette de la vidéo floutée, en fondu vers le noir */}
-      <div className="liv-bg" style={cur?.thumb || (cur && !isVideo) ? { backgroundImage: `url("${cur.thumb || cur.play}")` } : undefined}>
+      <div className="liv-bg" style={cur?.thumb || (cur && !isVideo && !wall) ? { backgroundImage: `url("${cur.thumb || cur.play}")` } : undefined}>
         {/* Sans vignette Frame.io, on prend une image de la vidéo elle-même */}
         {!cur?.thumb && cur?.play && isVideo && <video key={cur.v} src={`${cur.play}#t=1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden />}
       </div>
@@ -263,13 +266,17 @@ export default function Livraison({ params }: { params: { token: string } }) {
 
       {wall && (
         <section className="liv-wall">
+          {(() => {
+            const st = Object.values(wm), slow = st.includes("slow");
+            return (slow || st.includes("load")) && (
+              <p className="wm-status" role="status"><span><i className="wm-spin" /> {slow ? "Connexion lente, mais ça charge toujours." : "Les aperçus se chargent…"}</span></p>
+            );
+          })()}
           {d.versions.map((x, i) => {
             const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
             return (
               <button key={x.v} className="ghost liv-wcard" style={{ ["--r" as string]: ratios[x.v] ?? 1.6 }} onClick={() => { setV(x.v); setNow(0); setRatio(ratios[x.v] ?? 16 / 9); setLb(true); }}>
-                {x.thumb || isImg(x)
-                  ? <img src={x.thumb || x.play} alt="" loading="lazy" onLoad={(e) => setR(x.v, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
-                  : <video src={`${x.play}#t=1`} muted playsInline preload="metadata" tabIndex={-1} onLoadedMetadata={(e) => setR(x.v, e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />}
+                <WallMedia src={x.thumb || x.play} video={!x.thumb && !isImg(x)} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
                 <span className="liv-wshade" />
                 <span className="liv-gnum">{String(i + 1).padStart(2, "0")}</span>
                 {isOk(x.v) && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
@@ -395,7 +402,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
                 </div>
               )}
             </div>
-            : <img src={cur.play} alt="" draggable={false} onContextMenu={(e) => e.preventDefault()} />)}
+            : <FullPhoto key={cur.v} src={cur.play} thumb={cur.thumb} />)}
           {isVideo && pm === "youtube" && (
             <div className="mock-yt-info">
               <b>{d.title}</b>

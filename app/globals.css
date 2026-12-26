@@ -2864,3 +2864,23 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
 }
 @media (prefers-color-scheme: dark) { button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.primary):not(.ghost):not(.x):not(.y):hover { background: #f1ebe4 !important; color: #161412 !important; } }
 @media (prefers-reduced-motion: reduce) { .skel, .end-card > svg, .rdv-done > svg, .busy-bar.on i { animation: none; } .busy-bar i { width: 100%; } .steps li > i::before { transition: none; } }
+
+/* Galerie client : aperçus en cours de chargement */
+.wm { position: absolute; inset: 0; display: grid; place-items: center; background: #1f1c19; }
+.wm.load, .wm.slow { background: linear-gradient(100deg, #1f1c19 35%, #302a25 50%, #1f1c19 65%) 0 0 / 300% 100%; animation: wm-sweep 1.6s linear infinite; }
+@keyframes wm-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.liv-wcard .wm img, .liv-wcard .wm video { transition: opacity .3s; }
+.wm.load img, .wm.slow img, .wm.load video { opacity: 0; }
+.wm-spin { display: inline-block; flex: none; width: 21px; height: 21px; border: 2px solid rgba(255, 255, 255, .22); border-top-color: var(--accent); border-radius: 50%; animation: ldr-spin .8s linear infinite; }
+.liv-wcard:has(.wm.load) .liv-wplay, .liv-wcard:has(.wm.slow) .liv-wplay { display: none; }
+.wm-err { display: grid; justify-items: center; gap: 5px; padding: 8px; font-size: 12px; font-weight: 500; color: #b8afa6; text-align: center; white-space: normal; }
+/* Reste visible en haut pendant qu'on fait défiler, sans décaler la galerie quand il disparaît */
+.liv-wall { position: relative; }
+.wm-status { position: absolute; inset: 0; z-index: 5; margin: 0; text-align: center; pointer-events: none; }
+.wm-status > span { position: sticky; top: calc(8px + env(safe-area-inset-top, 0px)); display: inline-flex; align-items: center; gap: 8px; height: 34px; margin-top: 8px; padding: 0 13px; border-radius: 21px; background: rgba(15, 13, 12, .92); color: #f4efe9; font-size: 13px; }
+.wm-status .wm-spin, .fp-tag .wm-spin { width: 13px; height: 13px; }
+.fp { position: relative; display: grid; place-items: center; width: 100%; }
+.fp.bare:not(.ok) { min-height: 55vh; }
+.fp .fp-wait { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.fp-tag { position: absolute; left: 50%; bottom: 13px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: 90%; padding: 8px 13px; border-radius: 21px; background: rgba(15, 13, 12, .85); color: #f4efe9; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .wm.load, .wm.slow { animation: none; } .wm-spin { animation-duration: 2.4s; } }

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { CloudUpload, Film, Image as ImageIcon, Send, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { makePhotoThumb } from "@/lib/photoThumb";
 import { newUploadState, sendParts } from "@/lib/upload";
 
 type Draft = { fileId: string; name: string; mime?: string; size?: number; light?: string; replace?: number };
@@ -10,7 +11,7 @@ const size = (n = 0) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${Math.max(1
 const errorText = (e: unknown) => { const raw = (e as Error).message; try { return JSON.parse(raw).error ?? raw; } catch { return raw; } };
 
 // Envoi d'un fichier (ou d'une version) vers R2 : renvoie sa clé
-async function upload(id: string, blob: Blob, meta: Record<string, unknown>, onPct: (x: number) => void) {
+export async function upload(id: string, blob: Blob, meta: Record<string, unknown>, onPct: (x: number) => void) {
   const s = await api<{ key: string; uploadId: string; slot: string; urls: { url: string; size: number }[] }>(`livraisons/${id}/r2`, "POST", { action: "start", size: blob.size, type: blob.type, ...meta });
   const st = newUploadState(s.urls, blob.type);
   try {
@@ -62,6 +63,12 @@ export default function R2Uploader({ d, replace, onDone, onMsg }: {
       }
       if (p && !thumb && p.playable) {
         const t = await makeThumb(file, p.duration);
+        if (t) thumb = (await upload(d.id, t, { role: "thumb", slot: main.slot }, () => {}).catch(() => ({ key: "" }))).key;
+      }
+      // Photo : vignette légère pour la galerie (sans elle, le client charge l'original)
+      if (mime.startsWith("image")) {
+        set(key, { step: "Création de l'aperçu", pct: 1 });
+        const t = await makePhotoThumb(file);
         if (t) thumb = (await upload(d.id, t, { role: "thumb", slot: main.slot }, () => {}).catch(() => ({ key: "" }))).key;
       }
       await api(`livraisons/${d.id}/r2`, "POST", { action: "add", fileId: main.key, name: file.name.replace(/\.[^.]+$/, ""), mime, size: file.size, light, thumb, playable: p ? p.playable : true, replace: rep });

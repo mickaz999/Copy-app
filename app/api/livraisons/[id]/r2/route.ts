@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { expiryOf } from "@/lib/frameio";
 import { DFile, keysOf } from "@/lib/media";
-import { SENT_DAYS, abortUpload, completeUpload, r2Configured, removeKeys, safeName, startUpload } from "@/lib/r2";
+import { SENT_DAYS, abortUpload, completeUpload, fileUrl, r2Configured, removeKeys, safeName, startUpload } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -10,6 +10,7 @@ export const maxDuration = 30;
 // Livraison hébergée sur R2 :
 //  start / complete / abort : envoi d'un fichier en morceaux (le navigateur envoie directement à R2)
 //  add : fichier envoyé → brouillon (le client ne le voit pas encore)
+//  thumbLinks / thumbs : photos déjà envoyées sans vignette (adresses à lire, puis vignettes à enregistrer)
 //  unDraft : retirer un brouillon ; send : montrer les brouillons au client (le mail part ensuite depuis l'app)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   if (!r2Configured()) return NextResponse.json({ error: "R2 n'est pas configuré (variables R2_…)." }, { status: 500 });
@@ -37,6 +38,25 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     if (b.action === "abort") {
       if (ownKey(b.key)) await abortUpload(b.key, String(b.uploadId));
       return NextResponse.json({ ok: true });
+    }
+    if (b.action === "thumbLinks") {
+      const files: DFile[] = d.purgedAt ? [] : JSON.parse(d.files || "[]");
+      const todo = files.filter((f) => f.mime?.startsWith("image") && !f.thumb && ownKey(f.fileId));
+      return NextResponse.json({ links: await Promise.all(todo.map(async (f) => ({ fileId: f.fileId, url: await fileUrl(f.fileId) }))) });
+    }
+    if (b.action === "thumbs") {
+      const items: { fileId: string; thumb: string }[] = Array.isArray(b.items) ? b.items.filter((x: { fileId?: unknown; thumb?: unknown }) => ownKey(x?.fileId) && ownKey(x?.thumb)) : [];
+      const map = new Map(items.map((x) => [x.fileId, x.thumb]));
+      // Écrit seulement si la liste n'a pas changé entre-temps (nouvel envoi en parallèle) ; sinon relit et recommence
+      for (let i = 0, raw = d.files; i < 4; i++) {
+        let saved = 0;
+        const files = (JSON.parse(raw || "[]") as DFile[]).map((f) => { const t = !f.thumb && map.get(f.fileId); if (!t) return f; saved++; return { ...f, thumb: t }; });
+        if (!saved) return NextResponse.json({ saved });
+        const r = await db.delivery.updateMany({ where: { id: d.id, files: raw }, data: { files: JSON.stringify(files) } });
+        if (r.count) return NextResponse.json({ saved });
+        raw = (await db.delivery.findUnique({ where: { id: d.id }, select: { files: true } }))?.files ?? "[]";
+      }
+      return NextResponse.json({ error: "Livraison en cours de modification, réessaie." }, { status: 409 });
     }
     const drafts: DFile[] = JSON.parse(d.drafts || "[]");
     if (b.action === "add") {
