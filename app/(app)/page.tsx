@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ListChecks, ArrowUpRight, Bell, Calculator, CalendarClock, CalendarDays, Clapperboard, Clock, MessageSquare, Video, Phone, Wallet, Workflow, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { ListChecks, ArrowUpRight, Calculator, CalendarClock, Clock, MessageSquare, Video, Phone, Wallet, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api, isoDay } from "@/lib/api";
 
 type Task = { id: string; title: string; status: string; category: string; date: string | null; endDate: string | null; startTime: string };
@@ -47,24 +47,27 @@ export default function Home() {
   const qDone = quotes.filter((q) => q.status === "accepted" || q.status === "refused");
   const qRate = qDone.length ? Math.round((100 * qDone.filter((q) => q.status === "accepted").length) / qDone.length) : null;
   const feedback = deliv.reduce((n, d) => n + d.comments.filter((c) => !c.resolved).length, 0);
-  // Accueil : ni suivis agence ni livraisons sans client (gérées ailleurs)
   // DL ouvert d'office (sans validation) : on attend le téléchargement, pas une validation
   const dlOnly = (d: Delivery) => d.download && (d.dlMode === "always" || !d.validation);
-  const waiting = deliv.filter((d) => !dlOnly(d) && !d.downloadedAt).filter((d) => (d.kind === "videos" ? JSON.parse(d.approved || "[]").length === 0 : !d.approvedV) && d.kind !== "folder").length;
 
   const h = new Date().getHours();
   const hello = h < 6 ? "bonne nuit" : h < 12 ? "bonjour" : h < 18 ? "bon après-midi" : "bonsoir";
   const date = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
+  // Une seule chose mise en avant : la plus urgente du moment
+  const next = !tasks ? null
+    : late.length ? { href: "/planning?view=today", icon: AlertTriangle, k: "À rattraper", t: late.length === 1 ? late[0].title : `${late.length} tâches en retard`, go: "Voir" }
+    : feedback ? { href: "/livraisons", icon: MessageSquare, k: "Un client attend", t: `${feedback} retour${feedback > 1 ? "s" : ""} à traiter`, go: "Répondre" }
+    : todays.length ? { href: "/planning?view=today", icon: ListChecks, k: todays[0].startTime ? `À faire · ${todays[0].startTime}` : "À faire", t: todays[0].title, go: "Commencer" }
+    : qDraft.length ? { href: "/devis", icon: Calculator, k: "À envoyer", t: `${qDraft.length} devis en brouillon`, go: "Finir" }
+    : null;
+
+  // Raccourcis (téléphone) : uniquement ce qui n'est pas déjà dans la barre du bas
   const tiles = [
-    { href: "/planning?view=today", icon: ListChecks, label: "To-do du jour", info: tasks ? `${todays.filter((t) => t.status !== "done").length} à faire` : "" },
-    { href: "/planning", icon: CalendarDays, label: "Planning", info: tasks ? `${todays.length} tâche${todays.length > 1 ? "s" : ""} aujourd'hui` : "" },
-    { href: "/rendez-vous", icon: CalendarClock, label: "Rendez-vous", info: `${nextAppts.length ? `Prochain : ${dayLabel(nextAppts[0].day)} ${nextAppts[0].time}` : "Aucun RDV prévu"}` },
-    { href: "/livraisons", icon: Clapperboard, label: "Livraisons", info: feedback ? `${feedback} retour${feedback > 1 ? "s" : ""} à traiter` : `${waiting} en attente de validation` },
-    { href: "/compta", icon: Wallet, label: "Compta EI", info: "Recettes, dépenses, URSSAF" },
-    { href: "/inspi", icon: Workflow, label: "Espaces inspi", info: "Tes toiles d'idées" },
-    { href: "/devis", icon: Calculator, label: "Devis", info: "Chiffrer puis facturer" },
-    { href: "/reglages", icon: Bell, label: "Notifications", info: "Notifs, mails, lien de RDV" },
+    { href: "/planning?view=today", icon: ListChecks, label: "To-do du jour", info: tasks ? `${todays.length} à faire` : "" },
+    { href: "/rendez-vous", icon: CalendarClock, label: "Rendez-vous", info: nextAppts.length ? `${dayLabel(nextAppts[0].day)} ${nextAppts[0].time}` : "Aucun prévu" },
+    { href: "/devis", icon: Calculator, label: "Devis", info: "Chiffrer, facturer" },
+    { href: "/compta", icon: Wallet, label: "Compta EI", info: "Recettes, URSSAF" },
   ];
 
   return (
@@ -72,23 +75,25 @@ export default function Home() {
       <div className="eyebrow">{date}</div>
       <h1 className="title">{hello}, <span className="accent">maderino.</span></h1>
 
+      {next && (
+        <Link href={next.href} className="home-next">
+          <span className="home-next-ic"><next.icon size={21} /></span>
+          <span className="home-next-t"><small>{next.k}</small><b>{next.t}</b></span>
+          <span className="home-next-go">{next.go} <ArrowUpRight size={16} /></span>
+        </Link>
+      )}
+      {tasks && !next && <div className="home-clear"><CheckCircle2 size={21} /> Tout est à jour. Profite.</div>}
+
       <div className="home-stats">
         <Link href="/planning" className="home-stat"><b>{tasks ? todays.length : "–"}</b><span>tâche{todays.length > 1 ? "s" : ""} aujourd&apos;hui</span></Link>
         <Link href="/planning" className={`home-stat ${late.length ? "warn" : ""}`}><b>{tasks ? late.length : "–"}</b><span>en retard</span></Link>
         <Link href="/livraisons" className={`home-stat ${feedback ? "hot" : ""}`}><b>{feedback}</b><span>retour{feedback > 1 ? "s" : ""} client</span></Link>
         <Link href="/rendez-vous" className="home-stat"><b>{nextAppts.length}</b><span>RDV à venir</span></Link>
       </div>
-      <div className="home-stats" style={{ marginTop: -8 }}>
-        <Link href="/devis" className={`home-stat ${qPending.length ? "hot" : ""}`}><b>{qPending.length}</b><span>devis en attente{qPending.length ? ` · ${money(qPending.reduce((s, q) => s + qTotal(q), 0))}` : ""}</span></Link>
-        <Link href="/devis" className="home-stat"><b>{qDraft.length}</b><span>devis à envoyer</span></Link>
-        <Link href="/devis" className="home-stat"><b>{qMonth.length}</b><span>validé{qMonth.length > 1 ? "s" : ""} ce mois{qMonth.length ? ` · ${money(qMonth.reduce((s, q) => s + qTotal(q), 0))}` : ""}</span></Link>
-        <Link href="/devis" className="home-stat"><b>{qRate === null ? "–" : `${qRate} %`}</b><span>devis acceptés</span></Link>
-      </div>
-
       <div className="home-grid">
         <section className="home-card">
           <div className="home-card-h"><h3>Aujourd&apos;hui</h3><Link href="/planning" className="link small">Planning <ArrowUpRight size={13} /></Link></div>
-          {!tasks && <p className="muted small">Chargement…</p>}
+          {!tasks && [0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 34 }} />)}
           {tasks && !todays.length && !todayEvents.length && <p className="muted small">Rien de prévu. Profite.</p>}
           {todayEvents.map((e) => (
             <div key={e.id} className="home-row"><span className="home-dot" style={{ background: e.color }} /><span className="home-time">{hm(e.start)}</span><span className="home-t">{e.title}</span></div>
@@ -105,7 +110,7 @@ export default function Home() {
           {nextAppts.map((a) => (
             <div key={a.id} className="home-row">{a.mode === "visio" ? <Video size={14} className="muted" /> : <Phone size={14} className="muted" />}<span className="home-time">{dayLabel(a.day)} · {a.time}</span><span className="home-t">{a.name}</span></div>
           ))}
-          <div className="home-card-h" style={{ marginTop: 10 }}><h3>Livraisons</h3><Link href="/livraisons" className="link small">Tout voir <ArrowUpRight size={13} /></Link></div>
+          <div className="home-card-h" style={{ marginTop: 8 }}><h3>Livraisons</h3><Link href="/livraisons" className="link small">Tout voir <ArrowUpRight size={13} /></Link></div>
           {!deliv.length && <p className="muted small">Aucune livraison.</p>}
           {deliv.slice(0, 4).map((d) => {
             const todo = d.comments.filter((c) => !c.resolved).length;
@@ -123,6 +128,16 @@ export default function Home() {
           })}
         </section>
       </div>
+
+      <section className="home-card home-quotes">
+        <div className="home-card-h"><h3>Devis</h3><Link href="/devis" className="link small">Tout voir <ArrowUpRight size={13} /></Link></div>
+        <div className="home-q">
+          <span><b className={qPending.length ? "hot" : ""}>{qPending.length}</b> en attente{qPending.length ? ` · ${money(qPending.reduce((s, q) => s + qTotal(q), 0))}` : ""}</span>
+          <span><b>{qDraft.length}</b> à envoyer</span>
+          <span><b>{qMonth.length}</b> validé{qMonth.length > 1 ? "s" : ""} ce mois{qMonth.length ? ` · ${money(qMonth.reduce((s, q) => s + qTotal(q), 0))}` : ""}</span>
+          <span><b>{qRate === null ? "–" : `${qRate} %`}</b> acceptés</span>
+        </div>
+      </section>
 
       <div className="home-tiles">
         {tiles.map(({ href, icon: Icon, label, info }) => (

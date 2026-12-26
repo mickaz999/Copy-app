@@ -1,11 +1,12 @@
 "use client";
 import { useVisibleInterval } from "@/lib/useVisibleInterval";
 import Link from "next/link";
-import { Send, CloudUpload, Inbox, House, ListChecks, Workflow, Calculator, CalendarClock, Clapperboard, Bell, CalendarDays, ChevronDown, ChevronRight, FileText, LogOut, Menu, Plus, Trash2, Wallet, X, Users, MessagesSquare, Target, Receipt } from "lucide-react";
+import { Send, CloudUpload, Inbox, House, ListChecks, Workflow, Calculator, CalendarClock, Clapperboard, Settings, CalendarDays, ChevronDown, ChevronRight, FileText, LogOut, Menu, Plus, Trash2, Wallet, X, Users, MessagesSquare, Target, Receipt } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import Logo from "@/components/Logo";
+import TabBar from "@/components/TabBar";
 
 type Page = { id: string; title: string; icon: string; parentId: string | null };
 
@@ -93,33 +94,40 @@ export default function Sidebar() {
     <>
       <header className="topbar">
         <Link href="/"><Logo /></Link>
+        <Link href="/notifs" className="top-bell" aria-label={unread ? `Notifications, ${unread} non lue${unread > 1 ? "s" : ""}` : "Notifications"}><Inbox size={21} />{unread > 0 && <span className="burger-badge">{unread > 9 ? "9+" : unread}</span>}</Link>
         <button className="ghost burger" aria-label="Menu" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={24} /> : <Menu size={24} />}{!menuOpen && unread > 0 && <span className="burger-badge">{unread > 9 ? "9+" : unread}</span>}</button>
       </header>
+      <TabBar toAnswer={toAnswer} onMenu={() => setMenuOpen(true)} />
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
     <nav className={`sidebar ${menuOpen ? "open" : ""}`}>
       <Logo />
+      {/* Rangé par moment de travail : des petits groupes se lisent plus vite qu'une liste de 16 */}
       <Link href="/" className={`navitem ${path === "/" ? "active" : ""}`}><House size={17} className="nav-ic" /> Accueil</Link>
       <Link href="/notifs" className={`navitem ${path === "/notifs" ? "active" : ""}`}><Inbox size={17} className="nav-ic" /> Notifications{unread > 0 && <span className="nav-badge">{unread > 99 ? "99+" : unread}</span>}</Link>
+      <div className="section">Ma journée</div>
       <Link href="/planning?view=today" className="navitem"><ListChecks size={17} className="nav-ic" /> To-do du jour</Link>
       <Link href="/planning" className={`navitem ${path === "/planning" ? "active" : ""}`}><CalendarDays size={17} className="nav-ic" /> Planning</Link>
       <Link href="/rendez-vous" className={`navitem ${path === "/rendez-vous" ? "active" : ""}`}><CalendarClock size={17} className="nav-ic" /> Rendez-vous</Link>
+      <div className="section">Clients</div>
       <Link href="/livraisons" className={`navitem ${path === "/livraisons" ? "active" : ""}`}><Clapperboard size={17} className="nav-ic" /> Livraisons</Link>
+      <Link href="/messages" className={`navitem ${path === "/messages" ? "active" : ""}`}><MessagesSquare size={17} className="nav-ic" /> Messages{toAnswer > 0 && <span className="nav-badge">{toAnswer}</span>}</Link>
       <Link href="/depots" className={`navitem ${path === "/depots" ? "active" : ""}`}><CloudUpload size={17} className="nav-ic" /> Dépôts</Link>
       <Link href="/transferts" className={`navitem ${path === "/transferts" ? "active" : ""}`}><Send size={17} className="nav-ic" /> Maderino Transfert</Link>
-      <Link href="/prospection" className={`navitem ${path === "/prospection" ? "active" : ""}`}><Target size={17} className="nav-ic" /> Prospection</Link>
       <Link href="/clients" className={`navitem ${path === "/clients" ? "active" : ""}`}><Users size={17} className="nav-ic" /> Clients</Link>
-      <Link href="/messages" className={`navitem ${path === "/messages" ? "active" : ""}`}><MessagesSquare size={17} className="nav-ic" /> Messages{toAnswer > 0 && <span className="nav-badge">{toAnswer}</span>}</Link>
-      <Link href="/compta" className={`navitem ${path === "/compta" ? "active" : ""}`}><Wallet size={17} className="nav-ic" /> Compta EI</Link>
+      <Link href="/prospection" className={`navitem ${path === "/prospection" ? "active" : ""}`}><Target size={17} className="nav-ic" /> Prospection</Link>
+      <div className="section">Argent</div>
       <Link href="/devis" className={`navitem ${path === "/devis" ? "active" : ""}`}><Calculator size={17} className="nav-ic" /> Devis</Link>
       <Link href="/factures" className={`navitem ${path === "/factures" ? "active" : ""}`}><Receipt size={17} className="nav-ic" /> Factures</Link>
-      <Link href="/reglages" className={`navitem ${path === "/reglages" ? "active" : ""}`}><Bell size={17} className="nav-ic" /> Réglages</Link>
+      <Link href="/compta" className={`navitem ${path === "/compta" ? "active" : ""}`}><Wallet size={17} className="nav-ic" /> Compta EI</Link>
+      <div className="section">Idées</div>
       <Link href="/inspi" className={`navitem ${path.startsWith("/inspi") ? "active" : ""}`}><Workflow size={17} className="nav-ic" /> Espaces inspi</Link>
       <div className="section">
         Pages
         <button className="ghost" title="Nouvelle page" onClick={() => add(null)}><Plus size={15} /></button>
       </div>
       {tree(null, 0)}
-      <div style={{ marginTop: "auto" }}>
+      <div className="side-end">
+        <Link href="/reglages" className={`navitem ${path === "/reglages" ? "active" : ""}`}><Settings size={17} className="nav-ic" /> Réglages</Link>
         <div className="navitem muted" onClick={logout}><LogOut size={16} className="nav-ic" /> Déconnexion</div>
       </div>
     </nav>

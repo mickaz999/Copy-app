@@ -3,7 +3,7 @@ export const metadata = { title: "Confidentialité · maderino production" };
 
 export default function Confidentialite() {
   return (
-    <main className="content narrow" style={{ maxWidth: 720, margin: "0 auto", padding: "48px 20px", lineHeight: 1.7 }}>
+    <main className="content narrow" style={{ maxWidth: 720, margin: "0 auto", padding: "55px 21px", lineHeight: 1.7 }}>
       <div className="eyebrow">maderino production</div>
       <h1 className="title">règles de <span className="accent">confidentialité.</span></h1>
 

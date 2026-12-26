@@ -1470,7 +1470,7 @@ export default function Planning() {
           </section>
           <div className="todo-view">
             {/* En-tête : progression du jour */}
-            <div className="todo-hero">
+            <div className={`todo-hero ${total > 0 && left === 0 ? "won" : ""}`}>
               <svg className="todo-ring" viewBox="0 0 84 84">
                 <circle cx="42" cy="42" r={R} className="bg" />
                 <circle cx="42" cy="42" r={R} className="fg" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
@@ -1481,7 +1481,7 @@ export default function Planning() {
                 <span className="muted small">{done}/{total} terminée{done > 1 ? "s" : ""} aujourd&apos;hui{lateTasks.length ? ` · ${lateTasks.length} en retard` : ""}</span>
                 <div className="todo-bar"><i style={{ width: `${pct}%` }} /></div>
               </div>
-              <button className="primary" onClick={() => newTask(today)}><Plus size={16} /> Ajouter</button>
+              <button onClick={() => newTask(today)}><Plus size={16} /> Ajouter</button>
             </div>
 
             {/* En retard d'abord : à rattraper avant le reste */}
@@ -1521,9 +1521,9 @@ export default function Planning() {
               <div className="row"><strong>{s.label}</strong><span className="muted">{visible.filter((t) => t.status === s.key).length}</span></div>
               {visible.filter((t) => t.status === s.key).map((t) => (
                 <div key={t.id} className="card task-card" style={catStyle(t)} draggable onDragStart={(e) => e.dataTransfer.setData("id", t.id)} onClick={() => setViewing(t)}>
-                  <div>{t.title}<AdvTag t={t} />{latePill(t) && <span className="late-pill" style={{ marginLeft: 6 }}><AlertTriangle size={10} strokeWidth={2.5} /> {latePill(t)}</span>}{!latePill(t) && <Countdown t={t} />}</div>
+                  <div>{t.title}<AdvTag t={t} />{latePill(t) && <span className="late-pill" style={{ marginLeft: 5 }}><AlertTriangle size={10} strokeWidth={2.5} /> {latePill(t)}</span>}{!latePill(t) && <Countdown t={t} />}</div>
                   <Progress t={t} />
-                  <div className="row" style={{ marginTop: 4 }}>
+                  <div className="row" style={{ marginTop: 5 }}>
                     <span className="tag" style={{ color: COLORS[t.category] }}>{t.category}</span>
                     {t.date && <span className="muted">{fmtDay(t.date)}{t.endDate && t.endDate.slice(0, 10) !== t.date.slice(0, 10) ? ` → ${fmtDay(t.endDate)}` : ""}</span>}
                   </div>
@@ -1934,7 +1934,7 @@ export default function Planning() {
                 ? new Date(showEvent.start + "T00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
                 : `${new Date(showEvent.start).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} · ${hhmm(showEvent.start)} – ${hhmm(showEvent.end)}`}
             </div>
-            {showEvent.location && <div className="row" style={{ gap: 6 }}><MapPin size={15} /> {showEvent.location}</div>}
+            {showEvent.location && <div className="row" style={{ gap: 5 }}><MapPin size={15} /> {showEvent.location}</div>}
             {showEvent.meet && <a className="ev-link ev-meet" href={showEvent.meet} target="_blank" rel="noreferrer">Rejoindre la visio</a>}
             {showEvent.description && <div className="ev-desc" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} dangerouslySetInnerHTML={{ __html: showEvent.description.replace(/<(?!\/?(a|b|i|br|p|ul|li|strong|em)\b)[^>]*>/gi, "").replace(/\son\w+=/gi, " x=").replace(/javascript:/gi, "") }} />}
             {showEvent.organizer && <div className="muted small">Organisé par {showEvent.organizer}</div>}
@@ -2580,7 +2580,7 @@ function FinishEstimator({ total, start, cfg, usedOn, onApply, items }: {
         <p className="neg small">Pas assez de blocs libres sur les 6 prochains mois avec ces réglages.</p>
       ) : (
         <>
-          <p className={`small ${est.first !== from ? "proj-marge" : ""}`} style={{ margin: "0 0 6px" }}>
+          <p className={`small ${est.first !== from ? "proj-marge" : ""}`} style={{ margin: "0 0 5px" }}>
             {est.first === from
               ? <>▶ Tu peux commencer <b>dès le {long(est.first!)}</b>.</>
               : <>⏳ Pas de place avant le <b>{long(est.first!)}</b> : c'est le premier jour libre, tu ne peux pas attaquer ce projet plus tôt.</>}

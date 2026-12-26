@@ -78,12 +78,12 @@ export default function Transferts() {
   return (
     <div className="content narrow">
       <ClientList />
-      <div style={{ margin: "8px 0 14px" }}><Logo sub="transfert." /></div>
+      <div style={{ margin: "8px 0 13px" }}><Logo sub="transfert." /></div>
       <h1 className="title">envoie tes <span className="accent">projets.</span></h1>
       <p className="muted">Glisse un dossier ou un zip : le client reçoit un lien de téléchargement <b>valable 48 h</b>. À la fin, les fichiers sont supprimés du stockage automatiquement (au plus 5 min après).</p>
 
       <section className="settings-card">
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <div className="row" style={{ gap: 5, flexWrap: "wrap" }}>
           <input style={{ flex: 2 }} placeholder="Nom du projet" value={title} onChange={(e) => setTitle(e.target.value)} />
           <input style={{ flex: 1 }} list="clients" placeholder="Client (fiche)" value={client} onChange={(e) => setClient(e.target.value)} />
         </div>
@@ -91,7 +91,7 @@ export default function Transferts() {
         <div className={`r2-drop ${over ? "on" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           <FolderUp size={22} />
           <b>Glisse ton dossier projet ou ton zip ici</b>
-          <div className="row" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 5 }}>
             <button type="button" className="ghost" onClick={() => dirInput.current?.click()}><FolderUp size={15} /> Choisir un dossier</button>
             <button type="button" className="ghost" onClick={() => fileInput.current?.click()}><FileArchive size={15} /> Choisir des fichiers / zip</button>
           </div>
@@ -107,7 +107,7 @@ export default function Transferts() {
           </div>
         )}
         {busy && <div className="r2-job"><div className="row"><span>Envoi en cours (garde cette page ouverte)</span><span className="muted small">{Math.round(pct * 100)} %</span></div><div className="r2-bar"><i style={{ width: `${Math.round(pct * 100)}%` }} /></div></div>}
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <div className="row" style={{ gap: 5, flexWrap: "wrap" }}>
           <button className="primary" disabled={!items.length || busy} onClick={() => send(!!client.trim())}><Send size={15} /> {busy ? "Envoi…" : client.trim() ? "Envoyer et prévenir le client" : "Envoyer et copier le lien"}</button>
           {client.trim() && <button disabled={!items.length || busy} onClick={() => send(false)}>Envoyer sans mail</button>}
         </div>
@@ -124,7 +124,7 @@ export default function Transferts() {
                 {t.purgedAt ? "expiré, fichiers supprimés" : t.expiresAt ? <><Timer size={12} /> {left(t.expiresAt)}</> : "brouillon (envoi non terminé)"}
               </div>
             </div>
-            <div className="row" style={{ gap: 4 }}>
+            <div className="row" style={{ gap: 5 }}>
               {t.expiresAt && !t.expired && <>
                 <button className="ghost" title="Copier le lien" onClick={() => navigator.clipboard?.writeText(t.url)}><Copy size={15} /></button>
                 <button className="ghost" title="Ouvrir" onClick={() => window.open(t.url, "_blank")}><ExternalLink size={15} /></button>

@@ -90,18 +90,18 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
     <label className="muted small row">{label}<input type="number" min={0} step={step} style={{ width: w }} value={s[k] as number} onChange={(e) => set({ [k]: Number(e.target.value) } as Partial<S>)} /></label>
   );
   const Add = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => (
-    <button type="button" className="primary small" disabled={disabled} onClick={onClick}><Plus size={14} /> Ajouter au devis</button>
+    <button type="button" className="small calc-add" disabled={disabled} onClick={onClick}><Plus size={14} /> Ajouter au devis</button>
   );
 
   return (
     <div>
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row" style={{ marginTop: 13 }}>
         <div className="eyebrow" style={{ flex: 1 }}>calculateur</div>
         {Num({ k: "taux", label: "Mon taux horaire (€/h)" })}
       </div>
 
       <div className="calc-tabs">
-        {TABS.map(([k, l]) => <button key={k} type="button" className={tab === k ? "primary small" : "ghost small"} onClick={() => setTab(k)}>{l}</button>)}
+        {TABS.map(([k, l]) => <button key={k} type="button" className={tab === k ? "pick-on small" : "ghost small"} onClick={() => setTab(k)}>{l}</button>)}
       </div>
 
       {tab === "offres" && <>
@@ -111,8 +111,8 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
           return (
             <div key={o.nom} className="card" style={card}>
               <div className="row" style={{ justifyContent: "space-between" }}><b>{o.nom} <span className="muted small">· {o.sous}</span></b><b style={{ color: "var(--accent)" }}>{eur(o.prix)}</b></div>
-              <ul className="muted small" style={{ margin: "6px 0", paddingLeft: 18 }}>{o.inclus.map((i) => <li key={i}>{i}</li>)}</ul>
-              {o.tag && <div className="tag" style={{ display: "inline-block", marginBottom: 6 }}>{o.tag}</div>}
+              <ul className="muted small" style={{ margin: "5px 0", paddingLeft: 21 }}>{o.inclus.map((i) => <li key={i}>{i}</li>)}</ul>
+              {o.tag && <div className="tag" style={{ display: "inline-block", marginBottom: 5 }}>{o.tag}</div>}
               <div className="row" style={{ justifyContent: "space-between" }}>{stat("Temps", fmtH(h))}{stat(`Coût à ${t} €/h`, eur(h * t))}{stat("Taux réel", tx(reel), reel < t)}{stat("Par vidéo", eur(o.prix / o.videos))}</div>
               <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: o.sous === "par mois" ? `Abonnement ${o.nom} - 1 mois` : `${o.nom} : ${o.sous} (${o.inclus.join(", ")})`, qty: 1, unitPrice: o.prix }) })}</div>
             </div>
@@ -130,7 +130,7 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
             <div key={m.nom} className="card" style={card}>
               <div className="row" style={{ justifyContent: "space-between" }}><b>{m.nom}</b><b style={{ color: "var(--accent)" }}>{eur(m.prix)}</b></div>
               <div className="muted small">{m.desc}</div>
-              <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>{stat("Temps", fmtH(m.h))}{stat(`Coût à ${t} €/h`, eur(m.h * t))}{stat("Taux réel", tx(reel), reel < t)}</div>
+              <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>{stat("Temps", fmtH(m.h))}{stat(`Coût à ${t} €/h`, eur(m.h * t))}{stat("Taux réel", tx(reel), reel < t)}</div>
               <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: `${m.nom} : montage seul (${m.desc.toLowerCase()})`, qty: 1, unitPrice: m.prix }) })}</div>
             </div>
           );
@@ -141,31 +141,31 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
         {tab === "podcast" && <div className="card calc-one" style={card}>
           <div className="wheels">{Range({ k: "pMin", min: 15, max: 180, step: 5, out: fmtMin, label: "Durée de l'épisode" })}</div>
           {Check({ k: "pSub", label: "Sous-titres" })}
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>{stat("Temps", fmtH(pH))}{stat("Par minute", (pPrix / s.pMin).toFixed(2).replace(".", ",") + " €")}<b style={{ fontSize: 20 }}>{eur(pPrix)}</b></div>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>{stat("Temps", fmtH(pH))}{stat("Par minute", (pPrix / s.pMin).toFixed(2).replace(".", ",") + " €")}<b style={{ fontSize: 20 }}>{eur(pPrix)}</b></div>
           <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: `Montage podcast : ${fmtMin(s.pMin)}${s.pSub ? " + sous-titres" : ""}`, qty: 1, unitPrice: pPrix }) })}</div>
         </div>}
 
         {tab === "mariage" && <div className="card calc-one" style={card}>
           <div className="wheels">{Range({ k: "mRush", min: 1, max: 12, step: 0.5, out: fmtH, label: "Rushes" })}{Range({ k: "mFilm", min: 0, max: 60, step: 1, out: (v) => (v ? `${v} min` : "pas de film"), label: "Durée du film" })}</div>
           <div className="row">{Check({ k: "mTeaser", label: "Teaser 60 s" })}{Check({ k: "mCeremonie", label: "Cérémonie" })}</div>
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>{stat("Dérush", fmtH(mDer))}{stat("Film", fmtH(mFilmH))}{stat("Options", fmtH(mOpt))}{stat("Total", fmtH(mH))}<b style={{ fontSize: 20 }}>{eur(mPrix)}</b></div>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>{stat("Dérush", fmtH(mDer))}{stat("Film", fmtH(mFilmH))}{stat("Options", fmtH(mOpt))}{stat("Total", fmtH(mH))}<b style={{ fontSize: 20 }}>{eur(mPrix)}</b></div>
           <div style={{ marginTop: 8 }}>{Add({ disabled: !mH, onClick: () => onAdd({ label: `Montage mariage : ${[s.mFilm ? `film ${s.mFilm} min` : "", s.mTeaser ? "teaser 60 s" : "", s.mCeremonie ? "cérémonie" : ""].filter(Boolean).join(" + ")} (${fmtH(s.mRush)} de rushes)`, qty: 1, unitPrice: mPrix }) })}</div>
         </div>}
 
         {tab === "youtube" && <div className="card calc-one" style={card}>
-          <div className="row" style={{ gap: 6, marginBottom: 6 }}>
-            {Y_STYLES.map((y, i) => <button key={y.nom} type="button" className={`small ${i === s.yStyle ? "primary" : "ghost"}`} onClick={() => set({ yStyle: i })}>{y.nom}</button>)}
+          <div className="row" style={{ gap: 5, marginBottom: 5 }}>
+            {Y_STYLES.map((y, i) => <button key={y.nom} type="button" className={`small ${i === s.yStyle ? "pick-on" : "ghost"}`} onClick={() => set({ yStyle: i })}>{y.nom}</button>)}
           </div>
           <div className="wheels">{Range({ k: "yRush", min: 0.5, max: 24, step: 0.5, out: fmtH, label: "Rushes" })}{Range({ k: "yDur", min: 1, max: 180, step: 1, out: fmtMin, label: "Durée finale" })}</div>
           <div className="row">{Check({ k: "ySub", label: "Sous-titres" })}{Check({ k: "yMini", label: "Miniature" })}</div>
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>{stat("Dérush", fmtH(yDer))}{stat("Montage", fmtH(yMont))}{stat("Options", fmtH(yOpt))}{stat("Total", fmtH(yH))}<b style={{ fontSize: 20 }}>{eur(yPrix)}</b></div>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>{stat("Dérush", fmtH(yDer))}{stat("Montage", fmtH(yMont))}{stat("Options", fmtH(yOpt))}{stat("Total", fmtH(yH))}<b style={{ fontSize: 20 }}>{eur(yPrix)}</b></div>
           <div style={{ marginTop: 8 }}>{Add({ onClick: () => onAdd({ label: `Montage YouTube : ${[Y_STYLES[s.yStyle].nom.toLowerCase(), fmtMin(s.yDur), s.ySub ? "sous-titres" : "", s.yMini ? "miniature" : ""].filter(Boolean).join(" · ")}`, qty: 1, unitPrice: yPrix }) })}</div>
         </div>}
 
         {tab === "tournage" && <div className="card calc-one" style={card}>
           <div className="wheels">{Range({ k: "tTour", min: 0, max: 16, step: 0.5, out: fmtH, label: "Tournage" })}{Range({ k: "tInst", min: 0, max: 4, step: 0.5, out: fmtH, label: "Installation" })}</div>
           <div className="row">{Num({ k: "tTaux", label: "€/h", w: 70 })}</div>
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>{stat("Temps", `${fmtH(s.tTour + s.tInst)} à ${tTx} €/h`)}<b style={{ fontSize: 20 }}>{eur(tTot)}</b></div>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>{stat("Temps", `${fmtH(s.tTour + s.tInst)} à ${tTx} €/h`)}<b style={{ fontSize: 20 }}>{eur(tTot)}</b></div>
           <div style={{ marginTop: 8 }}>{Add({ disabled: !tTot, onClick: () => onAdd({ label: `Tournage : ${s.tTour.toLocaleString("fr-FR")} h (+ ${s.tInst.toLocaleString("fr-FR")} h d'installation)`, qty: 1, unitPrice: Math.round(tTot) }) })}</div>
         </div>}
 
@@ -174,10 +174,10 @@ export default function PricingCalc({ onAdd, destination }: { onAdd: (l: Line) =
             <input style={{ flex: 1 }} placeholder="Lieu du tournage (vide = adresse du client)" value={dTo} onChange={(e) => setDTo(e.target.value)} />
             <button type="button" className="ghost small" disabled={dBusy} onClick={calcKm}><Car size={14} /> {dBusy ? "Calcul…" : "Calculer les km"}</button>
           </div>
-          <div className="row" style={{ marginTop: 6 }}>{Num({ k: "dKm", label: "Km depuis Lyon (aller)", w: 70 })}{Num({ k: "dSeuil", label: "Zone incluse (km)", w: 60 })}{Num({ k: "dPrixKm", label: "€/km", step: 0.01, w: 70 })}</div>
+          <div className="row" style={{ marginTop: 5 }}>{Num({ k: "dKm", label: "Km depuis Lyon (aller)", w: 70 })}{Num({ k: "dSeuil", label: "Zone incluse (km)", w: 60 })}{Num({ k: "dPrixKm", label: "€/km", step: 0.01, w: 70 })}</div>
           <div className="wheels">{Range({ k: "dTemps", min: 0, max: 8, step: 0.25, out: (v) => (v ? fmtH(v) : "aucun"), label: "Temps de route" })}</div>
           {dInfo && <div className="muted small">{dInfo}</div>}
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 5 }}>
             <span className="muted small">{!s.dKm ? "Saisis la distance" : !dTot ? "Dans la zone : inclus" : [kmFact ? `${kmFact} km facturés (${eur(dKmPrix)})` : "", s.dTemps ? `${fmtH(s.dTemps)} de route (${eur(dTempsPrix)})` : ""].filter(Boolean).join(" + ")}</span>
             <b style={{ fontSize: 20 }}>{eur(dTot)}</b>
           </div>

@@ -95,17 +95,17 @@ export default function Prospection() {
       <h1 className="title">trouve tes <span className="accent">prochains clients.</span></h1>
       <p className="muted">Chaque jour, les premiers mails et les relances à faire arrivent ici, déjà écrits. Tu relis, tu ajustes si besoin, tu envoies. Les relances partent dans le même fil Gmail et s'arrêtent dès que tu passes le prospect en « A répondu ».</p>
 
-      <div className="row" style={{ margin: "10px 0", flexWrap: "wrap" }}>
+      <div className="row" style={{ margin: "8px 0", flexWrap: "wrap" }}>
         <button className="ghost" onClick={() => setShowCfg(!showCfg)}><Settings2 size={15} /> Séquence de mails</button>
         <button className="ghost" onClick={() => setShowImport(!showImport)}><Upload size={15} /> Importer une liste</button>
         {msg && <span className="muted" style={msg.startsWith("Erreur") ? { color: "var(--red)" } : undefined}>{msg}</span>}
       </div>
 
       {showCfg && (
-        <section className="settings-card" style={{ display: "grid", gap: 10 }}>
+        <section className="settings-card" style={{ display: "grid", gap: 8 }}>
           <p className="muted small">Les mails partent dans cet ordre. Variables : <b>{"{prénom}"}</b>, <b>{"{nom}"}</b>, <b>{"{marque}"}</b>, <b>{"{accroche}"}</b> (ta phrase perso pour ce prospect). Les relances reprennent l'objet du premier mail en « Re: ». Ta signature (Réglages) est ajoutée toute seule.</p>
           {templates.map((t, i) => (
-            <div key={i} style={{ display: "grid", gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+            <div key={i} style={{ display: "grid", gap: 5, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
               <div className="row">
                 <b style={{ minWidth: 24 }}>{i + 1}.</b>
                 <input placeholder="Nom (ex. Relance 1)" value={t.name} onChange={(e) => setTpl(i, { name: e.target.value })} onBlur={() => saveCfg()} />
@@ -128,7 +128,7 @@ export default function Prospection() {
         </section>
       )}
 
-      <form className="row" style={{ margin: "12px 0 16px", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); if (!form.name.trim()) return; await api("prospects", "POST", form); setForm({ name: "", email: "", company: "", hook: "" }); load(); }}>
+      <form className="row" style={{ margin: "13px 0 13px", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); if (!form.name.trim()) return; await api("prospects", "POST", form); setForm({ name: "", email: "", company: "", hook: "" }); load(); }}>
         <input placeholder="Nom" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input type="email" placeholder="Mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <input placeholder="Marque / chaîne" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
@@ -138,13 +138,13 @@ export default function Prospection() {
 
       {due.length > 0 && (
         <>
-          <h2 style={{ margin: "18px 0 8px" }}>À envoyer aujourd'hui ({due.length})</h2>
+          <h2 style={{ margin: "21px 0 8px" }}>À envoyer aujourd'hui ({due.length})</h2>
           {due.map((p) => {
             const d = draftOf(p);
             const pb = problem(p, d);
             const setD = (patch: Partial<Draft>) => setDrafts({ ...drafts, [p.id]: { ...d, ...patch } });
             return (
-              <section key={p.id} className="settings-card" style={{ display: "grid", gap: 6 }}>
+              <section key={p.id} className="settings-card" style={{ display: "grid", gap: 5 }}>
                 <div className="row" style={{ justifyContent: "space-between" }}>
                   <div><b>{p.name}</b>{p.company && <span className="muted"> · {p.company}</span>}<div className="muted small">{templates[p.step]?.name || `Étape ${p.step + 1}`} · {p.email}</div></div>
                 </div>
@@ -166,10 +166,10 @@ export default function Prospection() {
         </>
       )}
 
-      <h2 style={{ margin: "18px 0 8px" }}>Tous les prospects</h2>
-      <div className="row" style={{ marginBottom: 10, flexWrap: "wrap" }}>
-        <button className={filter === "all" ? "primary" : ""} onClick={() => setFilter("all")}>Tous ({list.length})</button>
-        {Object.entries(STATUS).map(([k, v]) => <button key={k} className={filter === k ? "primary" : ""} onClick={() => setFilter(k)}>{v} ({count(k)})</button>)}
+      <h2 style={{ margin: "21px 0 8px" }}>Tous les prospects</h2>
+      <div className="row" style={{ marginBottom: 8, flexWrap: "wrap" }}>
+        <button className={filter === "all" ? "pick-on" : ""} onClick={() => setFilter("all")}>Tous ({list.length})</button>
+        {Object.entries(STATUS).map(([k, v]) => <button key={k} className={filter === k ? "pick-on" : ""} onClick={() => setFilter(k)}>{v} ({count(k)})</button>)}
       </div>
 
       {shown.length === 0 && <p className="muted">Aucun prospect ici.</p>}
@@ -189,7 +189,7 @@ export default function Prospection() {
             <button className="ghost" title="Mail libre" onClick={(e) => { e.stopPropagation(); setMail({ p, to: p.email, subject: p.subject ? `Re: ${p.subject.replace(/^re:\s*/i, "")}` : "", body: "" }); }}><Mail size={15} /></button>
           </div>
           {open === p.id && (
-            <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+            <div style={{ display: "grid", gap: 8, marginTop: 13 }}>
               <input type="email" placeholder="Mail" defaultValue={p.email} onBlur={(e) => e.target.value !== p.email && save(p, { email: e.target.value.trim() })} />
               <input placeholder="Marque / chaîne" defaultValue={p.company} onBlur={(e) => e.target.value !== p.company && save(p, { company: e.target.value })} />
               <input placeholder="Accroche perso" defaultValue={p.hook} onBlur={(e) => e.target.value !== p.hook && save(p, { hook: e.target.value })} />
@@ -201,7 +201,7 @@ export default function Prospection() {
       ))}
 
       {mail && (
-        <div onClick={() => setMail(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "grid", placeItems: "center", zIndex: 100, padding: 16 }}>
+        <div onClick={() => setMail(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "grid", placeItems: "center", zIndex: 100, padding: 13 }}>
           <div className="settings-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, display: "grid", gap: 8, background: "var(--card)", maxHeight: "90vh", overflow: "auto" }}>
             <div className="row" style={{ justifyContent: "space-between" }}><b>Mail libre à {mail.p.name}</b><button className="ghost" onClick={() => setMail(null)}><X size={16} /></button></div>
             <div className="muted small">Hors séquence : n'avance pas les relances.</div>

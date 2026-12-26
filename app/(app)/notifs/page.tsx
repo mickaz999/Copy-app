@@ -65,7 +65,7 @@ export default function Notifs() {
       <div className="eyebrow">notifications</div>
       <h1 className="title">ce qui s&apos;est <span className="accent">passé.</span></h1>
       {items && items.length > 0 && (
-        <div className="row" style={{ margin: "14px 0" }}>
+        <div className="row" style={{ margin: "13px 0" }}>
           <button onClick={async () => { await api("inbox", "POST", { all: true }); load(); window.dispatchEvent(new Event("inbox-changed")); }}><CheckCheck size={15} /> Tout marquer comme lu</button>
           <button className="ghost neg" onClick={async () => { if (confirm("Effacer toutes les notifications ?")) { await api("inbox", "POST", { clear: true }); load(); window.dispatchEvent(new Event("inbox-changed")); } }}><Trash2 size={15} /> Tout effacer</button>
         </div>

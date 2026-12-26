@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Download, Timer, AlertTriangle, Eye, X, FileText, Film, Music, Image as Img, File, Folder, FileArchive, ChevronRight, ArrowLeft } from "lucide-react";
+import { CheckCircle2, Download, Timer, AlertTriangle, Eye, X, FileText, Film, Music, Image as Img, File, Folder, FileArchive, ChevronRight, ArrowLeft } from "lucide-react";
 import Logo from "@/components/Logo";
 import { tokenOf } from "@/lib/site";
 import ZipBar from "@/components/ZipBar";
@@ -46,12 +46,13 @@ export default function Transfer({ params }: { params: { token: string } }) {
   const crumbs = (path: string, go: (p: string) => void, root: string) => (
     <div className="tr-crumbs">
       <button className="ghost" onClick={() => go("")}>{root}</button>
-      {path && path.split("/").map((seg, i, a) => <span key={i} className="row" style={{ gap: 4 }}><ChevronRight size={13} /><button className="ghost" onClick={() => go(a.slice(0, i + 1).join("/"))}>{seg}</button></span>)}
+      {path && path.split("/").map((seg, i, a) => <span key={i} className="row" style={{ gap: 5 }}><ChevronRight size={13} /><button className="ghost" onClick={() => go(a.slice(0, i + 1).join("/"))}>{seg}</button></span>)}
     </div>
   );
   useEffect(() => { fetch(api).then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error ?? "Lien invalide."); }).catch(() => setErr("Lien invalide.")); }, [api]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(i); }, []);
-  const count = () => fetch(api, { method: "POST" }).catch(() => {});
+  const [got, setGot] = useState(false);
+  const count = () => { setGot(true); return fetch(api, { method: "POST" }).catch(() => {}); };
   // Tout télécharger : un fichier après l'autre (les navigateurs bloquent les rafales)
   async function all() { count(); for (const f of d!.files) { const a = document.createElement("a"); a.href = f.url; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); await new Promise((ok) => setTimeout(ok, 1200)); } }
 
@@ -68,7 +69,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
   const ms = d ? new Date(d.expiresAt).getTime() - now : 0;
   const leftTxt = ms > 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.floor((ms % 3600e3) / 60e3)} min` : `${Math.max(0, Math.ceil(ms / 60e3))} min`;
   return (
-    <div className="content narrow" style={{ paddingTop: 32 }}>
+    <div className="content narrow" style={{ paddingTop: 34 }}>
       <Logo sub="transfert." />
       {err && <section className="settings-card"><b><AlertTriangle size={16} /> {err}</b></section>}
       {d && (ms <= 0 ? <section className="settings-card"><b>Ce lien a expiré : les fichiers ont été supprimés.</b></section> : <>
@@ -83,7 +84,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
           </div>
           {job && <ZipBar z={job} onStop={stopZip} onClose={clearZip} />}
           {zip ? (<>
-            <div className="row" style={{ gap: 8, marginTop: 10 }}>
+            <div className="row" style={{ gap: 8, marginTop: 8 }}>
               <button className="ghost" onClick={() => setZip(null)}><ArrowLeft size={15} /> Retour</button>
               <FileArchive size={15} /><b style={{ flex: 1, wordBreak: "break-all" }}>{base(zip.f.name)}</b>
               <a className="primary" href={zip.f.url} onClick={count} download><Download size={15} /> Télécharger le zip</a>
@@ -135,6 +136,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
           ))}
           </>)}
         </section>
+        {got && job?.s !== "run" && <section className="settings-card end-card"><CheckCircle2 size={34} /><b>Ton téléchargement est lancé</b><span className="muted">Vérifie que tous les fichiers sont bien arrivés avant la fin du lien. Merci pour ta confiance.</span></section>}
         <p className="muted small" style={{ textAlign: "center" }}>Maderino Transfert</p>
       </>)}
       {open && (
@@ -142,7 +144,7 @@ export default function Transfer({ params }: { params: { token: string } }) {
           <div className="tr-box" onClick={(e) => e.stopPropagation()}>
             <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
               <b style={{ wordBreak: "break-all" }}>{base(open.name)}</b>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="row" style={{ gap: 5 }}>
                 <a className="primary" href={open.url} onClick={count} download><Download size={15} /> Télécharger</a>
                 <button className="ghost" onClick={() => setOpen(null)} title="Fermer"><X size={16} /></button>
               </div>

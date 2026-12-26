@@ -184,7 +184,7 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
       )}
       {info?.error && <section className="settings-card warn"><p>{info.error}</p><a href="/api/connect/frameio"><button><Link2 size={16} /> Reconnecter Frame.io</button></a></section>}
 
-      {(info?.connected || (r2 && !agency)) && !draft && <div className="row" style={{ marginBottom: 16 }}>
+      {(info?.connected || (r2 && !agency)) && !draft && <div className="row" style={{ marginBottom: 13 }}>
         <button className="primary" onClick={() => setDraft({ storage: r2 && !agency ? "r2" : "frame", title: "", client: "", message: "", networks: [], mode: agency ? "frame" : "page", kind: "versions", accountId: "", files: [] })}><Plus size={16} /> {agency ? "Nouveau suivi agence" : "Nouvelle livraison"}</button></div>}
 
       {draft && (

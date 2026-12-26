@@ -27,7 +27,7 @@ export default function Espaces() {
       <div className="eyebrow">inspi</div>
       <h1 className="title">ce qu&apos;on <span className="accent">imagine.</span></h1>
 
-      <section className="settings-card" style={{ marginBottom: 18 }}>
+      <section className="settings-card" style={{ marginBottom: 21 }}>
         <div className="row" style={{ flexWrap: "nowrap" }}>
           <input id="board-name" placeholder="Nom du nouvel espace (ex : Clip Super Clever, Colo cinéma…)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ flex: 1, minWidth: 0 }} />
           <button className="primary" onClick={create}><Plus size={16} /> Créer</button>

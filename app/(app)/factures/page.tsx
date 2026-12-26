@@ -236,7 +236,7 @@ export default function Factures() {
       {!sellerOk && <p className="muted">Commence par renseigner tes infos d&apos;émetteur (nom, SIREN, adresse) dans « Mes infos ».</p>}
       {msg && <p>{msg}</p>}
 
-      <div style={{ overflowX: "auto", marginTop: 16 }}>
+      <div style={{ overflowX: "auto", marginTop: 13 }}>
         <table>
           <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Statut</th><th className="num">Total TTC</th><th /></tr></thead>
           <tbody>
@@ -245,7 +245,7 @@ export default function Factures() {
                 <td>{i.number}</td>
                 <td>{new Date(i.date).toLocaleDateString("fr-FR", { timeZone: "UTC" })}</td>
                 <td>{i.client}{links(i) && <div>{links(i)}</div>}</td>
-                <td>{i.kind && i.kind !== "standard" && <span className="tag" style={{ marginRight: 6 }}>{KIND[i.kind]}</span>}{cancelled(i) ? <span className="tag neg">Annulée</span> : <span className="tag">{STATUS[i.status]}</span>}{i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <span className={`tag ${i.deposited ? "" : "neg"}`} style={{ marginLeft: 6 }}>{i.deposited ? "déposée" : "à déposer"}</span>}{i.error && <span className="tag neg" style={{ marginLeft: 6 }} title={i.error}>erreur</span>}</td>
+                <td>{i.kind && i.kind !== "standard" && <span className="tag" style={{ marginRight: 5 }}>{KIND[i.kind]}</span>}{cancelled(i) ? <span className="tag neg">Annulée</span> : <span className="tag">{STATUS[i.status]}</span>}{i.einvoice && i.status !== "draft" && parse<Buyer>(i.buyer, EMPTY_BUYER).siren && <span className={`tag ${i.deposited ? "" : "neg"}`} style={{ marginLeft: 5 }}>{i.deposited ? "déposée" : "à déposer"}</span>}{i.error && <span className="tag neg" style={{ marginLeft: 5 }} title={i.error}>erreur</span>}</td>
                 <td className="num">{cancelled(i) ? <>{eur(0)}<div className="muted small" style={{ textDecoration: "line-through" }}>{eur(dueOf(i))}</div></> : eur((i.kind === "credit" && dueOf(i) ? -1 : 1) * dueOf(i))}</td>
                 <td onClick={(e) => e.stopPropagation()}><div className="inv-actions">
                   <a className="ghost small" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(i.id, i.number, e)}><FileDown size={14} /> {i.status === "draft" ? "Aperçu" : "PDF"}</a>
@@ -271,8 +271,8 @@ export default function Factures() {
             <h3 style={{ margin: 0 }}>{edit.number ? `${KIND[edit.kind]} ${edit.number}` : edit.kind === "credit" ? "Nouvel avoir" : "Nouvelle facture"}{edit.status && <span className="tag" style={{ marginLeft: 8 }}>{STATUS[edit.status]}</span>}</h3>
             {edit.error && <p className="neg small">{edit.error}</p>}
             {edit.id && (() => { const cur = list.find((x) => x.id === edit.id); const l = cur && links(cur); return l ? <div>{l}</div> : null; })()}
-            {ro && <p className="small" style={{ margin: 0, padding: "8px 12px", borderRadius: 10, background: "var(--tag)" }}>🔒 Facture émise : elle ne peut plus être modifiée (obligation légale). Pour corriger une erreur, il faut faire un avoir.</p>}
-            <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 12, opacity: ro ? 0.75 : 1, pointerEvents: ro ? "none" : undefined }}>
+            {ro && <p className="small" style={{ margin: 0, padding: "8px 13px", borderRadius: 10, background: "var(--tag)" }}>🔒 Facture émise : elle ne peut plus être modifiée (obligation légale). Pour corriger une erreur, il faut faire un avoir.</p>}
+            <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 13, opacity: ro ? 0.75 : 1, pointerEvents: ro ? "none" : undefined }}>
               {edit.kind !== "credit" && <div className="row">
                 {(["standard", "deposit", "final"] as const).map((k) => (
                   <button key={k} type="button" className={edit.kind === k ? "primary" : ""} onClick={() => setEdit({ ...edit, kind: k })}>{{ standard: "Facture", deposit: "Facture d'acompte", final: "Facture de solde" }[k]}</button>

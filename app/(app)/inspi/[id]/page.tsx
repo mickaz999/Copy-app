@@ -485,7 +485,7 @@ export default function Espace({ params }: { params: { id: string } }) {
             <>
               <div style={{ position: "absolute", inset: 0, zIndex: 40 }} onPointerDown={(e) => { e.stopPropagation(); setMenu(null); }} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
               <div className="node-actions board-ctx" style={{ left: Math.max(6, left), top: Math.max(6, top), zIndex: 41, flexDirection: "column", alignItems: "stretch" }} onPointerDown={(e) => e.stopPropagation()}>
-                <span className="muted small" style={{ padding: "4px 8px" }}>Insérer ici</span>
+                <span className="muted small" style={{ padding: "5px 8px" }}>Insérer ici</span>
                 {(Object.keys(LABELS) as NodeType[]).map((t) => {
                   const Icon = ICONS[t];
                   return <button key={t} style={{ justifyContent: "flex-start" }} onClick={() => { addNode(t, menu); setMenu(null); }}><Icon size={15} /> {LABELS[t]}</button>;

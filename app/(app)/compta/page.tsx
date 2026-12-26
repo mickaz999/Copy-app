@@ -164,7 +164,7 @@ export default function Compta() {
         </div>
       )}
 
-      <div className="row" style={{ margin: "28px 0 8px" }}>
+      <div className="row" style={{ margin: "34px 0 8px" }}>
         <h3 style={{ margin: 0 }}>Par mois</h3>
         <span style={{ flex: 1 }} />
         <button className="ghost small" onClick={() => setAllMonths(!allMonths)}>{allMonths ? "Mois avec activité" : "Tous les mois"}</button>
@@ -208,7 +208,7 @@ export default function Compta() {
         </table>
       </div>
 
-      <div className="row" style={{ margin: "28px 0 8px" }}>
+      <div className="row" style={{ margin: "34px 0 8px" }}>
         <h3 style={{ margin: 0 }}>Journal</h3>
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">Tout</option>
@@ -229,7 +229,7 @@ export default function Compta() {
             {rows.map((t) => (
               <tr key={t.id} onClick={() => setEdit({ ...t, date: t.date.slice(0, 10) })} style={{ cursor: "pointer" }}>
                 <td>{new Date(t.date).toLocaleDateString("fr-FR", { timeZone: "UTC" })}</td>
-                <td>{t.label}{tagsOf(t).map((x) => <span key={x} className="tag" style={{ marginLeft: 6 }}>{x}</span>)}{t.noCotis && <span className="tag" style={{ marginLeft: 6 }}>hors cotisations</span>}</td>
+                <td>{t.label}{tagsOf(t).map((x) => <span key={x} className="tag" style={{ marginLeft: 5 }}>{x}</span>)}{t.noCotis && <span className="tag" style={{ marginLeft: 5 }}>hors cotisations</span>}</td>
                 <td>{t.client}</td>
                 <td>{t.reference}</td>
                 <td>{t.payment}</td>

@@ -38,7 +38,7 @@ export default function Clients() {
       <div className="eyebrow">clients</div>
       <h1 className="title">tes <span className="accent">clients.</span></h1>
       <p className="muted">Chaque client a son espace (lien fixe) : ses livraisons et dépôts de rushs en cours s'y ajoutent tout seuls, et disparaissent une fois expirés. Les mails enregistrés ici reçoivent les mails « nouvelle livraison » et les rappels avant expiration, et ne sont plus demandés au client. Les mails donnés sur un lien s'ajoutent tout seuls.</p>
-      <form className="row" style={{ margin: "12px 0 16px" }} onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await api("clients", "POST", { name }); setName(""); load(); }}>
+      <form className="row" style={{ margin: "13px 0 13px" }} onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await api("clients", "POST", { name }); setName(""); load(); }}>
         <input placeholder="Nouveau client" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="primary"><Plus size={16} /> Ajouter</button>
       </form>
@@ -67,12 +67,12 @@ export default function Clients() {
             </div>
           </div>
           {open === c.id && (
-            <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+            <div style={{ display: "grid", gap: 8, marginTop: 13 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 5 }}>
                 <button className="primary" onClick={() => navigator.clipboard?.writeText(c.space)}><Copy size={15} /> Copier son espace client</button>
                 <button onClick={() => window.open(c.space, "_blank")}><ExternalLink size={15} /> Voir</button>
               </div>
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 5 }}>
                 {c.emails.map((e) => <span key={e} className="ok-pill">{e} <X size={13} style={{ cursor: "pointer" }} onClick={() => save(c, (cur) => ({ emails: cur.emails.filter((x) => x !== e) }))} /></span>)}
               </div>
               <form className="row" onSubmit={(e) => { e.preventDefault(); const m = mail.trim().toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { save(c, (cur) => ({ emails: Array.from(new Set([...cur.emails, m])) })); setMail(""); } }}>
@@ -80,7 +80,7 @@ export default function Clients() {
                 <button className="ghost"><Plus size={15} /></button>
               </form>
               <div className="muted small"><b>Coordonnées de facturation</b> (reprises dans les devis et factures)</div>
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 5 }}>
                 {([["address", "Adresse", 3], ["zip", "Code postal", 1], ["city", "Ville", 2], ["siren", "SIREN (vide si particulier)", 2], ["vat", "N° TVA", 2], ["email", "Mail de facturation", 2], ["phone", "Téléphone", 2]] as const).map(([k, label, flex]) => (
                   <input key={k} style={{ flex }} placeholder={label} defaultValue={c.billing?.[k] ?? ""} onBlur={(e) => e.target.value !== (c.billing?.[k] ?? "") && save(c, (cur) => ({ billing: { ...cur.billing, [k]: e.target.value } }))} />
                 ))}
@@ -89,7 +89,7 @@ export default function Clients() {
               {(c.quotes.length > 0 || c.invoices.length > 0) && (
                 <div className="client-docs">
                   {c.quotes.length > 0 && <div><b className="small">Devis</b>{c.quotes.map((q) => (
-                    <a key={q.id} className="client-doc" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer"><span>{q.number}{q.signed ? " · signé" : ""}</span><span className="muted">{fr(q.date)}</span><span className={`tag ${q.status}`}>{QS[q.status] ?? q.status}</span><b>{eur(q.total)}</b>{q.status !== "accepted" && <span className="row" style={{ gap: 4 }} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                    <a key={q.id} className="client-doc" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer"><span>{q.number}{q.signed ? " · signé" : ""}</span><span className="muted">{fr(q.date)}</span><span className={`tag ${q.status}`}>{QS[q.status] ?? q.status}</span><b>{eur(q.total)}</b>{q.status !== "accepted" && <span className="row" style={{ gap: 5 }} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
                       {q.status === "sent" && <button className="ghost small" title="Annuler (refusé)" onClick={async () => { await api(`quotes/${q.id}`, "PATCH", { status: "refused" }); load(); }}><X size={14} /></button>}
                       <button className="ghost small" title="Supprimer le devis" onClick={async () => { if (confirm(`Supprimer le devis ${q.number} ?`)) { await api(`quotes/${q.id}`, "DELETE"); load(); } }}><Trash2 size={14} /></button>
                     </span>}</a>
@@ -99,7 +99,7 @@ export default function Clients() {
                   ))}</div>}
                 </div>
               )}
-              <div className="row" style={{ gap: 6 }}>
+              <div className="row" style={{ gap: 5 }}>
                 <a className="gbutton" href="/devis"><Plus size={14} /> Nouveau devis</a>
                 <a className="gbutton" href={`/transferts?client=${encodeURIComponent(c.name)}`}><Plus size={14} /> Nouveau transfert</a>
               </div>

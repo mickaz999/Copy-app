@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { CalendarCheck, Clock, MapPin, ChevronLeft, Video, Phone } from "lucide-react";
 import Logo from "@/components/Logo";
+import Steps from "@/components/Steps";
 import SlotPicker, { dayLabel } from "@/components/SlotPicker";
 import { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
@@ -38,6 +39,7 @@ export default function Rdv({ params }: { params: { slug: string } }) {
     <div className="rdv">
       <div className="rdv-card">
         <a className="logo-link" href="https://maderinoprod.com" target="_blank" rel="noreferrer" aria-label="maderinoprod.com"><Logo /></a>
+        {info && <Steps steps={["Créneau", "Coordonnées", "Confirmé"]} at={done ? 3 : time ? 1 : 0} />}
         {!info && !error && <MiniLoader label="Recherche des créneaux libres" />}
         {!info && error && <><p className="neg">{error}</p><ContactBlock text="Pour prendre rendez-vous, contacte-moi directement." /></>}
         {info && done && (

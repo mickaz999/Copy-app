@@ -46,7 +46,7 @@ export function PropValue({ prop, value, onChange, onAddOption }: {
       return <input id={id} className="cell-input" type="date" value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value || null)} />;
     case "url":
       return (
-        <span className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
+        <span className="row" style={{ flexWrap: "nowrap", gap: 5 }}>
           <input id={id} className="cell-input" placeholder="https://…" value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />
           {typeof value === "string" && /^https?:\/\//.test(value) && <a href={value} target="_blank" rel="noreferrer" title="Ouvrir"><ExternalLink size={14} /></a>}
         </span>

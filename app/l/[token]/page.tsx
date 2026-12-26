@@ -3,6 +3,7 @@ import { tokenOf } from "@/lib/site";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, X, ArrowUpRight, ChevronLeft, Mic, Square, Star, CheckCircle2, Download, MessageSquare, Clock, Folder, FileImage, Film, ChevronRight, Layers, Heart, MessageCircle, Send, Bookmark, Music2, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Play, Pause, SkipForward, Volume2, Settings, Maximize, Subtitles, RectangleHorizontal } from "lucide-react";
 import Logo from "@/components/Logo";
+import Steps from "@/components/Steps";
 import LivLoader, { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
 import VoiceButton from "@/components/VoiceButton";
@@ -243,6 +244,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
               ? d.approved.length === d.versions.length ? <span className="ok">✓ Toutes les {noun} validées</span> : <span className="wait">{d.approved.length}/{d.versions.length} {noun} validé{noun === "fichiers" ? "s" : "es"}</span>
               : d.approvedV ? <span className="ok">✓ V{d.approvedV} validée</span> : <span className="wait">En attente de ta validation</span>}
           </div>
+          {needOk && !multi && <Steps steps={d.download ? ["Regarder", "Valider", "Télécharger"] : ["Regarder", "Valider"]} at={d.approvedV ? 2 : 1} />}
         </div>
         <div className="liv-cta">
           {!wall && <>

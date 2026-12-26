@@ -5,6 +5,7 @@ import { fetchJson } from "@/lib/fetchJson";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, CloudUpload, FileVideo, X, AlertTriangle } from "lucide-react";
 import Logo from "@/components/Logo";
+import Steps from "@/components/Steps";
 import LivLoader from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
 import VoiceButton from "@/components/VoiceButton";
@@ -178,6 +179,7 @@ export default function Drop({ params }: { params: { token: string } }) {
       )}
 
       <section className="drop-card">
+        <Steps steps={["Ton prénom", "Tes fichiers", "Envoi"]} at={done && !running && !pending.length ? 3 : running ? 2 : !author.trim() ? 0 : pending.length ? 2 : 1} />
         <input className="drop-name" placeholder="Ton prénom" value={author} onChange={(e) => setAuthor(e.target.value)} disabled={running} />
         <div className={`drop-zone ${over ? "over" : ""}`} onClick={() => !running && input.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -209,7 +211,7 @@ export default function Drop({ params }: { params: { token: string } }) {
         )}
 
         {error && <p className="neg">{error}</p>}
-        {done && !running && <div className="drop-done"><CheckCircle2 size={20} /> C&apos;est bien reçu : {done.n} fichier{done.n > 1 ? "s" : ""} ({size(done.total)}). Merci</div>}
+        {done && !running && <div className="drop-done end-card"><CheckCircle2 size={34} /><b>C&apos;est bien reçu, merci{author.trim() ? ` ${author.trim()}` : ""}</b><span>{done.n} fichier{done.n > 1 ? "s" : ""} ({size(done.total)}). Tu peux fermer cette page, je m&apos;occupe de la suite.</span></div>}
         {pending.length > 0 && (
           <button className="primary drop-send" disabled={running} onClick={start}>
             {running ? `Envoi en cours… ${Math.round((sentSize / totalSize) * 100)} %` : `Envoyer ${pending.length} fichier${pending.length > 1 ? "s" : ""} (${size(pending.reduce((n, j) => n + j.file.size, 0))})`}

@@ -112,7 +112,7 @@ export default function PageEditor({ params }: { params: { id: string } }) {
         value={title}
         placeholder="Sans titre"
         onChange={(e) => { setTitle(e.target.value); save({ title: e.target.value }, true); }}
-        style={{ fontSize: 36, fontWeight: 700, border: "none", width: "100%", padding: 0, margin: "8px 0 20px", outline: "none" }}
+        style={{ fontSize: 36, fontWeight: 700, border: "none", width: "100%", padding: 0, margin: "8px 0 21px", outline: "none" }}
       />
       {blocks.map((b, i) => {
         n = b.type === "bullet" ? n + 1 : 0;
@@ -130,7 +130,7 @@ export default function PageEditor({ params }: { params: { id: string } }) {
                 {b.url && <a href={b.url} target="_blank" rel="noreferrer" className="bm-open">
                   <img src={`https://www.google.com/s2/favicons?domain=${host(b.url)}&sz=32`} alt="" width={16} height={16} />
                   <span>{b.text || host(b.url)}</span>
-                  <span className="muted row" style={{ gap: 4 }}>{host(b.url)} <ExternalLink size={13} /></span>
+                  <span className="muted row" style={{ gap: 5 }}>{host(b.url)} <ExternalLink size={13} /></span>
                 </a>}
                 <div className="row bm-edit">
                   <input placeholder="https://…" value={b.url ?? ""} onChange={(e) => patch(i, { url: e.target.value })} />

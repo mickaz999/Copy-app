@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileDown, Minus, Paperclip, Plus, Save, Send, Trash2, Upload, X } from "lucide-react";
+import Steps from "@/components/Steps";
 import { api, eur, isoDay } from "@/lib/api";
 import PricingCalc from "@/components/PricingCalc";
 import { PdfSheet, canShareFiles, loadPdf, type Pdf } from "@/components/PdfSheet";
@@ -141,17 +142,17 @@ export default function Devis() {
       <h1 className="title">on chiffre <span className="accent">le projet.</span></h1>
 
       {/* ── Retours de devis ── */}
-      <div className="eyebrow" style={{ marginTop: 10 }}>retours de devis</div>
+      <div className="eyebrow" style={{ marginTop: 8 }}>retours de devis</div>
       <div
         className="card"
         {...dropProps("all", dropAnywhere)}
         style={{ cursor: "default", border: `2px dashed ${drag === "all" ? "var(--accent)" : "var(--border)"}`, background: drag === "all" ? "var(--accent-soft, rgba(255,107,43,.08))" : undefined }}
       >
-        <div className="row muted" style={{ justifyContent: "center", padding: "6px 0" }}><Upload size={16} /> Glisse ici le devis signé renvoyé par le client : il est validé et passe en facture brouillon.</div>
+        <div className="row muted" style={{ justifyContent: "center", padding: "5px 0" }}><Upload size={16} /> Glisse ici le devis signé renvoyé par le client : il est validé et passe en facture brouillon.</div>
         {pending.length > 0 && pending.map((q) => {
           const b = parse<Buyer>(q.buyer, EMPTY_BUYER);
           return (
-            <div key={q.id} className="row" {...dropProps(q.id, (f) => accept(q, f))} style={{ padding: "8px 10px", borderTop: "1px solid var(--border)", borderRadius: 8, background: drag === q.id ? "rgba(255,107,43,.12)" : undefined }}>
+            <div key={q.id} className="row" {...dropProps(q.id, (f) => accept(q, f))} style={{ padding: "8px 8px", borderTop: "1px solid var(--border)", borderRadius: 8, background: drag === q.id ? "rgba(255,107,43,.12)" : undefined }}>
               <b>{q.number}</b><span style={{ flex: 1 }}>{b.name}</span><span>{eur(sum(parse(q.lines, [])))}</span>
               <label className="ghost small gbutton" style={{ cursor: "pointer" }}><Paperclip size={14} /> Fichier signé<input type="file" hidden accept=".pdf,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) accept(q, f); }} /></label>
               <button className="ghost small" disabled={busy} onClick={() => accept(q)}><Check size={14} /> Validé sans fichier</button>
@@ -163,20 +164,22 @@ export default function Devis() {
       </div>
 
       {/* ── Formulaire du devis ── */}
-      <div className="row" style={{ marginTop: 24, justifyContent: "space-between" }}>
+      <div className="row" style={{ marginTop: 21, justifyContent: "space-between" }}>
         <div className="eyebrow">{edit.number ? `devis ${edit.number}` : "nouveau devis"}</div>
         {edit.id && <button className="ghost small" onClick={() => { setEdit(blank()); setMsg(""); }}><Plus size={14} /> Nouveau devis</button>}
       </div>
       <fieldset disabled={locked || busy} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="card" style={{ cursor: "default" }}>
+          {!locked && <Steps steps={["Client", "Prestations", "Envoi"]} at={!edit.buyer.name.trim() ? 0 : !lines.length ? 1 : 2} />}
           <div className="row">
             <input style={{ flex: 2 }} list="saved-clients" placeholder="Client (nom ou société)" value={edit.buyer.name} onChange={(e) => { const k = saved.find((b) => b.name.toLowerCase() === e.target.value.toLowerCase()); setBuyer(k ? { ...EMPTY_BUYER, ...k } : { name: e.target.value }); }} />
             <datalist id="saved-clients">{saved.map((b) => <option key={b.name} value={b.name} />)}</datalist>
             <input style={{ flex: 2 }} placeholder="Mail du client" type="email" value={edit.buyer.email} onChange={(e) => setBuyer({ email: e.target.value })} />
             <input style={{ flex: 1 }} type="tel" placeholder="Téléphone" value={edit.buyer.phone ?? ""} onChange={(e) => setBuyer({ phone: e.target.value })} />
-            <input style={{ flex: 1 }} placeholder="SIREN (entreprise)" value={edit.buyer.siren} onChange={(e) => setBuyer({ siren: e.target.value })} />
           </div>
+          <div className="group-label">Facturation et trajet</div>
           <div className="row" style={{ marginTop: 8 }}>
+            <input style={{ flex: 1 }} placeholder="SIREN (entreprise)" value={edit.buyer.siren} onChange={(e) => setBuyer({ siren: e.target.value })} />
             <input style={{ flex: 3 }} placeholder="Adresse" value={edit.buyer.address} onChange={(e) => setBuyer({ address: e.target.value })} />
             <input style={{ flex: 1 }} placeholder="Code postal" value={edit.buyer.zip} onChange={(e) => setBuyer({ zip: e.target.value })} />
             <input style={{ flex: 2 }} placeholder="Ville" value={edit.buyer.city} onChange={(e) => setBuyer({ city: e.target.value })} />
@@ -186,11 +189,11 @@ export default function Devis() {
 
         <PricingCalc destination={[edit.buyer.address, edit.buyer.zip, edit.buyer.city].filter(Boolean).join(" ")} onAdd={(l) => setEdit((e) => ({ ...e, extra: [...e.extra, l] }))} />
 
-        <div style={{ marginTop: 18 }}>
+        <div style={{ marginTop: 21 }}>
           <div className="eyebrow">lignes du devis</div>
           {!edit.extra.length && <p className="muted small">Ajoute des prestations avec le calculateur, ou une ligne libre.</p>}
           {edit.extra.map((l, i) => (
-            <div key={i} className="row" style={{ marginBottom: 6 }}>
+            <div key={i} className="row" style={{ marginBottom: 5 }}>
               <input style={{ flex: 4 }} placeholder="Libellé" value={l.label} onChange={(e) => setExtra(i, { label: e.target.value })} />
               <input style={{ width: 70 }} type="number" min={0} step="any" value={l.qty} onChange={(e) => setExtra(i, { qty: Number(e.target.value) })} />
               <input style={{ width: 100 }} type="number" min={0} step="any" value={l.unitPrice} onChange={(e) => setExtra(i, { unitPrice: Number(e.target.value) })} />
@@ -198,7 +201,7 @@ export default function Devis() {
             </div>
           ))}
           <button type="button" className="ghost small" onClick={() => setEdit({ ...edit, extra: [...edit.extra, { label: "", qty: 1, unitPrice: 0 }] })}><Plus size={14} /> Ligne libre</button>
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="row" style={{ marginTop: 8 }}>
             <label className="check"><input type="checkbox" checked={edit.depositPct > 0} onChange={(e) => setEdit({ ...edit, depositPct: e.target.checked ? 50 : 0 })} /> Acompte à la validation</label>
             {edit.depositPct > 0 && <label className="muted small row"><input type="number" min={1} max={100} style={{ width: 70 }} value={edit.depositPct} onChange={(e) => setEdit({ ...edit, depositPct: Math.max(1, Math.min(100, Number(e.target.value) || 0)) })} /> % soit {eur((total * edit.depositPct) / 100)}</label>}
           </div>
@@ -206,7 +209,7 @@ export default function Devis() {
         </div>
       </fieldset>
 
-      <div className="card" style={{ position: "sticky", bottom: 12, cursor: "default", marginTop: 16, zIndex: 2 }}>
+      <div className="card" style={{ position: "sticky", bottom: "var(--dock, 13px)", cursor: "default", marginTop: 13, zIndex: 2 }}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div className="muted small" style={{ flex: 1 }}>{msg || (lines.length ? `${lines.length} prestation${lines.length > 1 ? "s" : ""} · HT, TVA non applicable` : "Sélectionne des prestations")}</div>
           <div className="row">
@@ -218,7 +221,7 @@ export default function Devis() {
       </div>
 
       {/* ── Mes devis ── */}
-      <div className="eyebrow" style={{ marginTop: 28 }}>mes devis</div>
+      <div className="eyebrow" style={{ marginTop: 34 }}>mes devis</div>
       {!list.length && msg.startsWith("Liste") && <p className="neg small">{msg}</p>}
       {!list.length && <p className="muted">Aucun devis pour l&apos;instant.</p>}
       {list.map((q) => {
