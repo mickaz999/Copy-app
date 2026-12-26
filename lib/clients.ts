@@ -1,4 +1,4 @@
-import { dropExpiry, expiryOf } from "@/lib/frameio";
+import { DROP_DAYS, LINK_DAYS } from "@/lib/frameio";
 import { sendGmail } from "@/lib/google";
 import { mailAccount } from "@/lib/notify";
 import { PUBLIC_URL, slugify } from "@/lib/site";
@@ -65,19 +65,17 @@ export const spaceUrl = (c: { key: string; name?: string }) => `${PUBLIC_URL}/c/
 export const keyFromSlug = (s: string) => decodeURIComponent(s).slice(-12);
 const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]!));
 
-// Ce qui est en cours pour un client : livraisons (page) et dépôts actifs, non expirés
-export async function clientItems(nk: string) {
-  const [ds, drops, transfers] = await Promise.all([
-    db.delivery.findMany({ where: { mode: "page" }, orderBy: { createdAt: "desc" } }),
-    db.dropLink.findMany({ where: { active: true }, orderBy: { createdAt: "desc" } }),
-    db.transfer.findMany({ where: { purgedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } }),
+// Ce qui est en cours, tous clients confondus : la base écarte déjà les liens expirés
+// (mêmes règles que expiryOf et dropExpiry) et ne renvoie que les champs utiles
+export async function activeItems() {
+  const now = new Date();
+  const live = (days: number) => ({ OR: [{ expiresAt: { gt: now } }, { expiresAt: null, createdAt: { gt: new Date(now.getTime() - days * 864e5) } }] });
+  const [deliveries, drops, transfers] = await Promise.all([
+    db.delivery.findMany({ where: { mode: "page", ...live(LINK_DAYS) }, orderBy: { createdAt: "desc" }, select: { token: true, title: true, client: true, kind: true, storage: true, files: true, approved: true, approvedV: true, validation: true, expiresAt: true, createdAt: true } }),
+    db.dropLink.findMany({ where: { active: true, ...live(DROP_DAYS) }, orderBy: { createdAt: "desc" }, select: { token: true, title: true, client: true, expiresAt: true, createdAt: true } }),
+    db.transfer.findMany({ where: { purgedAt: null, expiresAt: { gt: now } }, orderBy: { createdAt: "desc" }, select: { token: true, title: true, client: true, expiresAt: true } }),
   ]);
-  const now = Date.now();
-  return {
-    deliveries: ds.filter((d) => nameKey(d.client) === nk && expiryOf(d).getTime() > now),
-    drops: drops.filter((d) => nameKey(d.client) === nk && dropExpiry(d).getTime() > now),
-    transfers: transfers.filter((t) => nameKey(t.client) === nk),
-  };
+  return { deliveries, drops, transfers };
 }
 
 export function mailHtml(title: string, lines: string[], button: string, href: string) {

@@ -2884,3 +2884,9 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
 .fp .fp-wait { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .fp-tag { position: absolute; left: 50%; bottom: 13px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: 90%; padding: 8px 13px; border-radius: 21px; background: rgba(15, 13, 12, .85); color: #f4efe9; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .wm.load, .wm.slow { animation: none; } .wm-spin { animation-duration: 2.4s; } }
+
+/* Espace client : aperçus qui arrivent en fondu */
+.esp-thumb.load { animation: skel 1.1s ease-in-out infinite alternate; }
+.esp-thumb img { transition: opacity .3s; }
+.esp-thumb.load img { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .esp-thumb.load { animation: none; } }
