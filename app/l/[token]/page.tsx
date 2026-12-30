@@ -14,7 +14,7 @@ import SaveAll from "@/components/SaveAll";
 import { readAuthor, saveAuthor } from "@/lib/author";
 import { type Msg } from "@/components/DeliveryThread";
 
-type Version = { qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean };
+type Version = { qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean; unplayable?: boolean };
 type Comment = { audio?: string; fileId?: string; fileName?: string; id: string; version: number; author: string; text: string; time: number | null; resolved: boolean; createdAt: string };
 type Data = { space?: string; messages?: Msg[]; validation?: boolean; dlMode?: string; expiresAt?: string; feedback?: string; reviewUrl?: string; folderId?: string; title: string; client: string; kind: string; approved: number[]; networks: Mock[]; message: string; createdAt: string; download: boolean; approvedV: number; versions: Version[]; comments: Comment[] };
 
@@ -24,6 +24,16 @@ const MOCKS = [["player", "Lecteur"], ["reel", "Instagram"], ["tiktok", "TikTok"
 type Mock = (typeof MOCKS)[number][0];
 const VERTICAL: Mock[] = ["player", "reel", "tiktok", "short"];
 const HORIZONTAL: Mock[] = ["player", "youtube"];
+
+const OFFLINE = "Connexion perdue : rien n'a été envoyé. Vérifie ta connexion puis réessaie.";
+// Envoi vers le serveur : une coupure réseau donne un message clair au lieu de bloquer le bouton
+async function send(url: string, body: object): Promise<{ ok: boolean; j: any }> {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, j: r.ok ? j : { error: j.error ?? "L'envoi n'a pas marché. Réessaie dans un instant." } };
+  } catch { return { ok: false, j: { error: OFFLINE } }; }
+}
 
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -119,10 +129,11 @@ export default function Livraison({ params }: { params: { token: string } }) {
   }, []);
 
   async function post(body: object) {
-    setBusy(true);
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    setBusy(true); setError("");
+    const { ok, j } = await send(url, body);
     setBusy(false);
-    if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? "Erreur"); return false; }
+    // Validation : le message d'erreur du formulaire n'est pas forcément à l'écran
+    if (!ok) { setError(j.error); if ((body as { action?: string }).action === "approve") alert(j.error); return false; }
     saveAuthor("liv", d?.client || tokenOf(params.token), author);
     await load();
     return true;
@@ -136,9 +147,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
   async function enter(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "viewer", email: mail }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setBusy(false); setError(j.error ?? "Erreur"); return; }
+    const { ok, j } = await send(url, { action: "viewer", email: mail });
+    if (!ok) { setBusy(false); setError(j.error); return; }
     try { localStorage.setItem("liv-viewer", j.email); } catch {}
     await load(j.email);
     setBusy(false);
@@ -157,6 +167,15 @@ export default function Livraison({ params }: { params: { token: string } }) {
   if (error && !d) return <div className="rdv liv-dark-solo"><div className="rdv-card"><a className="logo-link" href="https://maderinoprod.com" target="_blank" rel="noreferrer" aria-label="maderinoprod.com"><Logo /></a><p className="neg">{error}</p><ContactBlock /></div></div>;
   if (!d) return <LivLoader />;
   if (d.kind === "folder") return <FolderDelivery d={d} token={tokenOf(params.token)} reload={load} />;
+  // Lien ouvert avant le premier « Envoyer » : rien à montrer pour l'instant
+  if (!d.versions.length) return (
+    <div className="rdv liv-dark-solo"><div className="rdv-card">
+      <a className="logo-link" href="https://maderinoprod.com" target="_blank" rel="noreferrer" aria-label="maderinoprod.com"><Logo /></a>
+      <h1>{d.title}</h1>
+      <p className="muted">Ta livraison est en préparation, tes fichiers arrivent bientôt. Garde ce lien et reviens un peu plus tard.</p>
+      <button className="primary" onClick={() => location.reload()}>Actualiser</button>
+    </div></div>
+  );
 
   const cur = d.versions.find((x) => x.v === v) ?? d.versions[d.versions.length - 1];
   const isVideo = !cur?.mediaType || cur.mediaType.startsWith("video");
@@ -186,6 +205,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const approved = !!cur && isOk(cur.v);
   // Validation demandée par toi pour cette livraison (sinon : pas de bouton Valider)
   const needOk = d.validation !== false;
+  // Une version : validée seulement si c'est la dernière (une V1 validée ne vaut pas pour la V2)
+  const lastOk = d.approvedV === d.versions.length;
+  // Fichier trop « pro » pour le navigateur (ProRes…) : pas d'aperçu, mais on peut valider et télécharger
+  const canApprove = !!cur?.ready || !!cur?.unplayable;
   // Format connu dès l'image d'aperçu, avant que la vidéo ne se charge (sinon le lecteur change de taille au clic)
   if (cur?.thumb && ratioFor.current !== cur.thumb) {
     ratioFor.current = cur.thumb;
@@ -244,10 +267,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
             <span>Envoyé le {new Date(d.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</span>
             {d.expiresAt && <span className="liv-days">{daysLeft(d.expiresAt)}</span>}
             {!needOk ? null : multi
-              ? d.approved.length === d.versions.length ? <span className="ok">✓ Toutes les {noun} validées</span> : <span className="wait">{d.approved.length}/{d.versions.length} {noun} validé{noun === "fichiers" ? "s" : "es"}</span>
-              : d.approvedV ? <span className="ok">✓ V{d.approvedV} validée</span> : <span className="wait">En attente de ta validation</span>}
+              ? d.approved.length === d.versions.length ? <span className="ok">✓ {noun === "fichiers" ? "Tous les fichiers validés" : `Toutes les ${noun} validées`}</span> : <span className="wait">{d.approved.length}/{d.versions.length} {noun} validé{noun === "fichiers" ? "s" : "es"}</span>
+              : lastOk ? <span className="ok">✓ V{d.approvedV} validée</span> : d.approvedV ? <span className="wait">V{d.approvedV} validée, V{d.versions.length} à valider</span> : <span className="wait">En attente de ta validation</span>}
           </div>
-          {needOk && !multi && <Steps steps={d.download ? ["Regarder", "Valider", "Télécharger"] : ["Regarder", "Valider"]} at={d.approvedV ? 2 : 1} />}
+          {needOk && !multi && <Steps steps={d.download ? ["Regarder", "Valider", "Télécharger"] : ["Regarder", "Valider"]} at={lastOk ? 2 : 1} />}
         </div>
         <div className="liv-cta">
           {!wall && <>
@@ -256,7 +279,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
             : !needOk ? null
             : approved
             ? <span className="ok-pill"><CheckCircle2 size={15} /> {multi ? "Vidéo validée" : `V${cur.v} validée`}</span>
-            : <button className="primary" disabled={busy || !cur?.ready} onClick={() => confirm(`Valider ${multi ? `« ${lab(cur)} »` : `la V${cur.v}`} ? Je serai prévenu que c'est bon pour toi.`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> {multi ? (isImg(cur) ? "Valider cette photo" : "Valider cette vidéo") : `Valider la V${cur.v}`}</button>}
+            : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider ${multi ? `« ${lab(cur)} »` : `la V${cur.v}`} ? Je serai prévenu que c'est bon pour toi.`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> {multi ? (isImg(cur) ? "Valider cette photo" : "Valider cette vidéo") : `Valider la V${cur.v}`}</button>}
           {cur?.original && <SaveButton href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
           {cur?.locked && !cur.old && <span className="liv-locked" title="Le téléchargement s'ouvre une fois validé"><Download size={15} /> Téléchargement après validation</span>}
           </>}
@@ -313,7 +336,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
           <div className="liv-lb-actions">
             {!needOk ? null : approved
               ? <span className="ok-pill"><CheckCircle2 size={15} /> {isImg(cur) ? "Photo validée" : "Vidéo validée"}</span>
-              : <button className="primary" disabled={busy || !cur?.ready} onClick={() => confirm(`Valider « ${lab(cur)} » ?`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> Valider</button>}
+              : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider « ${lab(cur)} » ?`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> Valider</button>}
             {cur?.original && <SaveButton href={dl(cur.v)} label="Télécharger" />}
           </div>
         </div>
@@ -352,7 +375,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
               ))}
             </div>
           )}
-          {!cur?.ready && <div className="liv-wait">Vidéo en cours de préparation sur Frame.io, réessaie dans quelques minutes.</div>}
+          {cur?.unplayable && <div className="liv-wait"><span>Cette vidéo est dans un format professionnel que ton navigateur ne sait pas lire.<br />{cur.original ? "Télécharge-la pour la regarder." : cur.locked && !cur.old ? "Le téléchargement s'ouvre dès que tu la valides. Tu préfères la voir avant ? Demande-moi une version lisible ici." : "Demande-moi une version lisible ici."}</span></div>}
+          {!cur?.ready && !cur?.unplayable && <div className="liv-wait">Vidéo en cours de préparation sur Frame.io, réessaie dans quelques minutes.</div>}
           <div className={`liv-stage mock-${isVideo ? pm : "player"}`}>
           {cur?.ready && (isVideo
             ? <div className="mock-screen" onClick={() => { if (pm !== "player" && video.current) video.current.paused ? video.current.play() : video.current.pause(); }}>
@@ -621,6 +645,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
   const [now, setNow] = useState(0);
   const [atTime, setAtTime] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [sendErr, setSendErr] = useState("");
 
   useEffect(() => { setAuthor(readAuthor("liv", d.client || token)); }, []);
   useEffect(() => {
@@ -649,17 +674,18 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
   const hasMine = !!d.messages?.some((m) => m.fromMe);
   const vid = isVid(media?.mediaType);
   // Avec un fichier ouvert et un moment (ou sans message de ma part) : retour sur le fichier ; sinon réponse à mon message
-  async function send(e?: React.FormEvent) {
+  async function submit(e?: React.FormEvent) {
     e?.preventDefault();
     if (busy || (!text.trim() && !voice)) return;
     const asComment = !!file && d.feedback !== "off" && ((vid && atTime) || !hasMine);
-    setBusy(true);
+    setBusy(true); setSendErr("");
     const body = asComment
       ? { action: "comment", author, text, audio: voice || undefined, fileId: file!.id, fileName: file!.name, time: atTime && vid ? now : null }
       : { action: "reply", author, text, audio: voice || undefined };
-    const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const { ok, j } = await send(base, body);
     setBusy(false);
-    if (r.ok) { setText(""); setVoice(""); saveAuthor("liv", d.client || token, author); reload(); }
+    if (!ok) setSendErr(j.error);
+    else { setText(""); setVoice(""); saveAuthor("liv", d.client || token, author); reload(); }
   }
   const cs = d.comments.filter((c) => c.fileId === file?.id).sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9));
   const feed = [
@@ -793,7 +819,7 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
               );
             })}
           </div>
-          <form className="imsg-form" onSubmit={send}>
+          <form className="imsg-form" onSubmit={submit}>
             {!author && <input className="imsg-name" placeholder="Ton prénom" value={author} onChange={(e) => setAuthor(e.target.value)} />}
             {file && vid && d.feedback !== "off" && (
               <button type="button" className={`liv-when ${atTime ? "on" : ""}`} onClick={() => setAtTime(!atTime)} title="Touche pour changer">
@@ -805,10 +831,11 @@ function FolderDelivery({ d, token, reload }: { d: Data; token: string; reload: 
                 ? <div className="imsg-voice"><VoicePlayer src={voice} /><button type="button" className="ghost" onClick={() => setVoice("")}>✕</button></div>
                 : <>
                     <VoiceButton onDone={setVoice} />
-                    <textarea rows={1} placeholder={file && vid && atTime && d.feedback !== "off" ? `Ton retour à ${tc(now)}…` : "iMessage"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+                    <textarea rows={1} placeholder={file && vid && atTime && d.feedback !== "off" ? `Ton retour à ${tc(now)}…` : "iMessage"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
                   </>}
               <button className="imsg-send" disabled={busy || (!text.trim() && !voice)} aria-label="Envoyer"><ArrowUp size={16} /></button>
             </div>
+            {sendErr && <p className="neg small">{sendErr}</p>}
           </form>
         </aside>}
       </div>

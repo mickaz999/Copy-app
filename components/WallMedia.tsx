@@ -9,7 +9,7 @@ export type WallState = "load" | "slow" | "ok" | "err";
 export default function WallMedia({ src, video, onSize, onState }: { src: string; video: boolean; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
-  const [state, setState] = useState<WallState>("load");
+  const [state, setState] = useState<WallState>(src ? "load" : "ok"); // rien à charger (vidéo illisible dans le navigateur)
   const [tries, setTries] = useState(0);
   const tell = useRef(onState); tell.current = onState;
 

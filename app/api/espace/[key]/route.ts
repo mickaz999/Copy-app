@@ -36,7 +36,7 @@ export async function GET(req: Request, { params }: { params: { key: string } })
     // Aperçu léger rangé sur R2 (adresse signée ici, sans appel extérieur) : dernière version, ou premier fichier d'une galerie.
     // Jamais l'original : une photo pèse plusieurs Mo.
     const thumb = d.storage !== "r2" ? "" : (d.kind === "videos" ? files.find((f) => f.thumb) : files[files.length - 1])?.thumb ?? "";
-    const approved = d.kind === "videos" ? (JSON.parse(d.approved || "[]") as number[]).length === files.length && files.length > 0 : !!d.approvedV;
+    const approved = d.kind === "videos" ? (JSON.parse(d.approved || "[]") as number[]).length === files.length && files.length > 0 : files.length > 0 && d.approvedV === files.length; // la dernière version, pas une ancienne
     return { token: d.token, title: d.title, thumb: thumb ? await fileUrl(thumb).catch(() => "") : "", photo: files.length > 0 && files.every((f) => f.mime?.startsWith("image")), kind: d.kind, count: files.length, approved, validation: d.validation, expiresAt: expiryOf(d), createdAt: d.createdAt };
   }));
   const res = NextResponse.json({
