@@ -92,10 +92,36 @@ export async function sendQuote(id: string, opts: { email: boolean }) {
   return { mailed };
 }
 
-// Devis validé (signé ou non) → facture brouillon avec les mêmes lignes
+// Facture brouillon supprimée : son devis repasse en « envoyé » pour pouvoir être validé à nouveau ou supprimé
+// (le devis signé est gardé). Sans id : répare les devis dont la facture n'existe plus.
+export async function releaseQuotes(invoiceId?: string) {
+  let gone = invoiceId ? [invoiceId] : [];
+  if (!invoiceId) {
+    const ids = (await db.quote.findMany({ where: { status: "accepted", invoiceId: { not: "" } }, select: { invoiceId: true } })).map((q) => q.invoiceId);
+    if (!ids.length) return;
+    const alive = new Set((await db.invoice.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((i) => i.id));
+    gone = ids.filter((id) => !alive.has(id));
+  }
+  if (gone.length) await db.quote.updateMany({ where: { invoiceId: { in: gone }, status: "accepted" }, data: { status: "sent", acceptedAt: null, invoiceId: "" } });
+}
+
+// Lignes de la facture créée à la validation. Avec un acompte demandé : facture d'acompte du pourcentage prévu.
+// Le libellé suit le format de Factures (« Acompte 50 % - … (total … € HT) »), relu par « Faire le solde ».
+function invoiceLines(q: { number: string; lines: string; discount: string; depositPct: number }) {
+  const pct = q.depositPct;
+  if (!(pct > 0 && pct < 100)) return { kind: "standard", lines: q.lines, discount: q.discount };
+  const lines = parse<Line[]>(q.lines, []);
+  const { ht } = totals({ lines, vatRate: 0, discount: q.discount ? parse<Discount | undefined>(q.discount, undefined) : undefined });
+  const what = lines.length === 1 ? lines[0].label : `Devis ${q.number}`;
+  const total = ht.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  // Remise déjà comprise dans le total
+  return { kind: "deposit", lines: JSON.stringify([{ label: `Acompte ${pct} % - ${what} (total ${total} HT)`, qty: 1, unitPrice: Math.round(ht * pct) / 100 }]), discount: "" };
+}
+
+// Devis validé (signé ou non) → facture brouillon (d'acompte si le devis en demande un)
 export async function acceptQuote(id: string, file?: { name: string; type: string; data: Buffer }) {
   const q = await db.quote.findUniqueOrThrow({ where: { id } });
-  if (q.status === "accepted" && q.invoiceId) return { invoiceId: q.invoiceId };
+  if (q.status === "accepted" && q.invoiceId && (await db.invoice.count({ where: { id: q.invoiceId } }))) return { invoiceId: q.invoiceId };
   const s = await invoiceSettings();
   const date = new Date();
   const inv = await db.invoice.create({
@@ -105,8 +131,7 @@ export async function acceptQuote(id: string, file?: { name: string; type: strin
       dueDate: new Date(date.getTime() + s.dueDays * 864e5),
       client: parse<Party>(q.buyer, {} as Party).name ?? "",
       buyer: q.buyer,
-      lines: q.lines,
-      discount: q.discount,
+      ...invoiceLines(q),
       note: q.note || `Selon devis ${q.number}`,
     },
   });

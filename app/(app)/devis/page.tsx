@@ -94,7 +94,8 @@ export default function Devis() {
 
   // Devis validé : avec le fichier signé glissé (ou sans fichier) → facture brouillon ouverte dans Factures
   async function accept(q: Quote, file?: File) {
-    if (!file && !confirm(`Valider le devis ${q.number} sans devis signé ? Une facture brouillon sera créée.`)) return;
+    const what = q.depositPct > 0 && q.depositPct < 100 ? `Une facture d'acompte de ${q.depositPct} % sera créée en brouillon.` : "Une facture brouillon sera créée.";
+    if (!file && !confirm(`Valider le devis ${q.number}${q.signedName ? " (devis signé déjà reçu)" : " sans devis signé"} ? ${what}`)) return;
     if (file && file.size > 4 * 1024 * 1024) { alert("Fichier trop lourd (4 Mo maximum)."); return; }
     setBusy(true);
     try {
@@ -155,7 +156,7 @@ export default function Devis() {
             <div key={q.id} className="row" {...dropProps(q.id, (f) => accept(q, f))} style={{ padding: "8px 8px", borderTop: "1px solid var(--border)", borderRadius: 8, background: drag === q.id ? "rgba(255,107,43,.12)" : undefined }}>
               <b>{q.number}</b><span style={{ flex: 1 }}>{b.name}</span><span>{eur(sum(parse(q.lines, [])))}</span>
               <label className="ghost small gbutton" style={{ cursor: "pointer" }}><Paperclip size={14} /> Fichier signé<input type="file" hidden accept=".pdf,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) accept(q, f); }} /></label>
-              <button className="ghost small" disabled={busy} onClick={() => accept(q)}><Check size={14} /> Validé sans fichier</button>
+              <button className="ghost small" disabled={busy} onClick={() => accept(q)}><Check size={14} /> {q.signedName ? "Valider à nouveau" : "Validé sans fichier"}</button>
               <button className="ghost small" onClick={() => refuse(q)}><X size={14} /> Refusé</button>
             </div>
           );
@@ -236,7 +237,7 @@ export default function Devis() {
               ? <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(q.id, e)}><Paperclip size={14} /> Devis signé</a>
               : <a className="ghost small gbutton" href={`/api/quotes/${q.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => showPdf(q.id, e)}><FileDown size={14} /> PDF</a>}
             {q.status === "accepted" && q.invoiceId && <button className="ghost small" onClick={() => router.push(`/factures?open=${q.invoiceId}`)}>Voir la facture</button>}
-            {q.status !== "accepted" && <button className="ghost small" onClick={() => open(q)}>Modifier</button>}
+            {q.status !== "accepted" && !q.signedName && <button className="ghost small" onClick={() => open(q)}>Modifier</button>}
             {q.status !== "accepted" && <button className="ghost small" title="Supprimer" onClick={() => remove(q)}><Trash2 size={14} /></button>}
           </div>
         );

@@ -125,7 +125,7 @@ export default function Factures() {
     const e: Edit = { date: isoDay(d), dueDate: isoDay(new Date(d.getTime() + (seller?.dueDays ?? 14) * 864e5)), buyer, lines: [{ label: "", qty: 1, unitPrice: 0 }], note: "", discount: { ...NO_DISCOUNT }, kind: "final", deposits: [], einvoice: false };
     e.deposits = depositsFor(e).map((x) => x.id);
     // Total du projet repris du libellé « … (total 1 500,00 € HT) » si présent
-    const m = parse<Line[]>(dep.lines, [])[0]?.label.match(/^Acompte [\d,]+ %(?: - (.*?))? \(total ([\d\s  ,]+) €/);
+    const m = parse<Line[]>(dep.lines, [])[0]?.label.match(/^Acompte [\d,]+ %(?: - (.*?))? \(total ([\d\s  ,]+)\s€/);
     if (m) e.lines = [{ label: m[1] || "Prestation", qty: 1, unitPrice: Number(m[2].replace(/[\s  ]/g, "").replace(",", ".")) || 0 }];
     setEdit(e);
   }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { nextQuoteNumber } from "@/lib/quotes";
+import { nextQuoteNumber, releaseQuotes } from "@/lib/quotes";
 import { cleanQuote } from "./clean";
 import { rememberBuyer } from "@/lib/clients";
 
@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 const LIST = { id: true, number: true, date: true, validUntil: true, buyer: true, lines: true, note: true, discount: true, depositPct: true, status: true, signedName: true, invoiceId: true, error: true, sentAt: true, acceptedAt: true };
 
 export async function GET() {
+  await releaseQuotes();
   return NextResponse.json(await db.quote.findMany({ orderBy: { number: "desc" }, select: LIST }));
 }
 
