@@ -15,6 +15,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     await db.quote.update({ where: { id: q.id }, data: { status: body.status } });
     return NextResponse.json({ ok: true });
   }
+  // Devis signé (facture brouillon supprimée ensuite) : le contenu doit rester celui que le client a signé
+  if (q.signedName) return NextResponse.json({ error: "Devis déjà signé par le client : valide-le à nouveau, ou fais un nouveau devis." }, { status: 400 });
   if (body.buyer) await rememberBuyer(body.buyer);
   await db.quote.update({ where: { id: q.id }, data: cleanQuote(body) });
   return NextResponse.json({ ok: true });

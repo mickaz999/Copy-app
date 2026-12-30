@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { invoiceData } from "@/lib/invoices";
+import { releaseQuotes } from "@/lib/quotes";
 import { totals } from "@/lib/cii";
 import { clean } from "../clean";
 import { rememberBuyer } from "@/lib/clients";
@@ -32,6 +33,6 @@ export async function DELETE(_: Request, { params }: { params: { id: string } })
   // Seul le dernier brouillon peut être supprimé, pour garder une numérotation sans trou
   const last = await db.invoice.findFirst({ where: { number: { startsWith: inv?.number.slice(0, 7) ?? "" } }, orderBy: { number: "desc" } });
   if (inv && last && last.id !== inv.id) return NextResponse.json({ error: "Seul le dernier brouillon peut être supprimé (numérotation continue). Réutilise celui-ci pour une autre facture." }, { status: 400 });
-  if (inv) await db.invoice.delete({ where: { id: inv.id } });
+  if (inv) { await db.invoice.delete({ where: { id: inv.id } }); await releaseQuotes(inv.id); }
   return NextResponse.json({ ok: true });
 }
