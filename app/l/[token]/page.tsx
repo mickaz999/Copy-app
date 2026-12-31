@@ -291,7 +291,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
             : approved
             ? <span className="ok-pill"><CheckCircle2 size={15} /> {multi ? "Vidéo validée" : `V${cur.v} validée`}</span>
             : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider ${multi ? `« ${lab(cur)} »` : `la V${cur.v}`} ? Je serai prévenu que c'est bon pour toi.`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> {multi ? (isImg(cur) ? "Valider cette photo" : "Valider cette vidéo") : `Valider la V${cur.v}`}</button>}
-          {cur?.original && <SaveButton href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
+          {cur?.original && <SaveButton key={cur.v} href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
           {cur?.locked && !cur.old && <span className="liv-locked" title="Le téléchargement s'ouvre une fois validé"><Download size={15} /> Téléchargement après validation</span>}
           </>}
           {files.length > 1 && <SaveAll reviewUrl={d.reviewUrl} count={files.length} src={(i) => `${dl(files[i].v)}&url=1`} direct={(i) => dl(files[i].v)} fallback={downloadAll} label={`Tout télécharger (${files.length})`} noun={noun} />}
@@ -348,7 +348,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
             {!needOk ? null : approved
               ? <span className="ok-pill"><CheckCircle2 size={15} /> {isImg(cur) ? "Photo validée" : "Vidéo validée"}</span>
               : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider « ${lab(cur)} » ?`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> Valider</button>}
-            {cur?.original && <SaveButton href={dl(cur.v)} label="Télécharger" />}
+            {cur?.original && <SaveButton key={cur.v} main={!needOk || approved} href={dl(cur.v)} label={!needOk || approved ? (isImg(cur) ? "Télécharger cette photo" : "Télécharger cette vidéo") : "Télécharger"} />}
+            {cur?.locked && !cur.old && needOk && !approved && <span className="liv-locked"><Download size={15} /> Téléchargement après validation</span>}
           </div>
         </div>
       )}
@@ -573,26 +574,36 @@ function Review({ url, big }: { url: string; big: boolean }) {
 }
 
 // Téléchargement ; sur iPhone / iPad : propose « Enregistrer dans Photos » (feuille de partage)
-function SaveButton({ href, label }: { href: string; label: string }) {
+function SaveButton({ href, label, main = false }: { href: string; label: string; main?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState<number | null>(null); // préparation en cours (0 à 100)
+  const stop = useRef<AbortController>();
+  // Passage à un autre fichier : la préparation s'arrête et la mémoire est rendue
+  useEffect(() => () => stop.current?.abort(), []);
   const ios = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent) && !!navigator.canShare;
   async function prepare() {
     if (!ios) { window.open(href, "_blank"); return; }
-    setBusy(true);
+    const ctl = (stop.current = new AbortController());
+    setPct(0);
     try {
-      const info = await (await fetch(`${href}&url=1`)).json();
-      const r = await fetch(info.url);
-      if (!r.ok) throw new Error("Fichier indisponible");
-      const blob = await r.blob();
-      const f = new File([blob], info.name || "fichier", { type: info.type || blob.type });
+      const info = await (await fetch(`${href}&url=1`, { signal: ctl.signal })).json();
+      const r = await fetch(info.url, { signal: ctl.signal });
+      if (!r.ok || !r.body) throw new Error("Fichier indisponible");
+      const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts: BlobPart[] = [];
+      for (let got = 0; ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        if (total) setPct(Math.min(99, Math.round((got / total) * 100)));
+      }
+      const f = new File(parts, info.name || "fichier", { type: info.type || r.headers.get("content-type") || "" });
       if (navigator.canShare({ files: [f] })) setFile(f); else window.open(href, "_blank");
-    } catch { window.open(href, "_blank"); }
-    finally { setBusy(false); }
+    } catch { if (!ctl.signal.aborted) window.open(href, "_blank"); }
+    finally { if (!ctl.signal.aborted) setPct(null); }
   }
   // Le partage doit partir d'un appui : 2e bouton une fois le fichier prêt
   if (file) return <button className="primary" onClick={() => navigator.share({ files: [file] }).then(() => setFile(null)).catch(() => {})}><Download size={16} /> Enregistrer dans Photos</button>;
-  return <button disabled={busy} onClick={prepare}><Download size={16} /> {busy ? "Préparation…" : label}</button>;
+  return <button className={main ? "primary" : ""} disabled={pct !== null} onClick={prepare}><Download size={16} /> {pct === null ? label : `Préparation…${pct ? ` ${pct} %` : ""}`}</button>;
 }
 
 
