@@ -2899,3 +2899,5 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
   .liv-lightbox { background: #0c0b0a; }
   .liv-wplay, .liv-gplay { background: rgba(0, 0, 0, .55); }
 }
+/* Vidéo sans vignette : son nom, pour s'y retrouver */
+.liv-wtitle { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; font-size: 12px; font-weight: 600; color: #fff; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

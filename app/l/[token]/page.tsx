@@ -310,13 +310,13 @@ export default function Livraison({ params }: { params: { token: string } }) {
             const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
             return (
               <button key={x.v} className="ghost liv-wcard" style={{ ["--r" as string]: ratios[x.v] ?? 1.6 }} onClick={() => { setV(x.v); setNow(0); setRatio(ratios[x.v] ?? 16 / 9); setLb(true); }}>
-                <WallMedia src={mini(x) || (light && !isImg(x) ? "" : x.play)} video={!x.thumb && !isImg(x)} heavy={!mini(x) && isImg(x)} onSmall={(u) => setSmall((m) => ({ ...m, [x.v]: u }))} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
+                <WallMedia src={mini(x) || x.play} video={!x.thumb && !isImg(x)} heavy={!mini(x)} onSmall={(u) => setSmall((m) => ({ ...m, [x.v]: u }))} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
                 <span className="liv-wshade" />
                 <span className="liv-gnum">{String(i + 1).padStart(2, "0")}</span>
                 {isOk(x.v) && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
                 {todo > 0 && <span className="liv-gtodo">{todo} retour{todo > 1 ? "s" : ""}</span>}
                 {!isImg(x) && <span className="liv-wplay"><Play size={22} fill="#fff" strokeWidth={0} /></span>}
-                
+                {!isImg(x) && !x.thumb && <span className="liv-wtitle">{x.name || lab(x)}</span>}
               </button>
             );
           })}
