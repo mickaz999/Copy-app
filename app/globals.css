@@ -2907,12 +2907,10 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
   .liv-lb-actions .liv-locked { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; text-align: center; }
   .liv-lightbox .liv-quality { padding: 0 8px 8px; }
 }
-/* Galerie sur téléphone : cases fixes, la page ne saute plus quand les vignettes arrivent */
+/* Galerie sur téléphone */
 .liv-lb-nav { display: none; gap: 8px; }
 .liv-lb-nav button { width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .1) !important; color: #fff !important; }
 @media (max-width: 900px) {
-  .liv-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .liv-wcard { aspect-ratio: 1 !important; content-visibility: auto; }
-  .liv-wfill { display: none; }
+  .liv-wcard { content-visibility: auto; }
   .liv-lb-nav { display: flex; }
 }

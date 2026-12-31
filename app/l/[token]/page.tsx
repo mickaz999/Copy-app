@@ -14,7 +14,7 @@ import SaveAll from "@/components/SaveAll";
 import { readAuthor, saveAuthor } from "@/lib/author";
 import { type Msg } from "@/components/DeliveryThread";
 
-type Version = { qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean; unplayable?: boolean };
+type Version = { r?: number; qualities?: { key: string; label: string; url: string }[]; locked?: boolean; old?: boolean; v: number; name: string; mediaType: string; play: string; thumb: string; original: string; ready: boolean; unplayable?: boolean };
 type Comment = { audio?: string; fileId?: string; fileName?: string; id: string; version: number; author: string; text: string; time: number | null; resolved: boolean; createdAt: string };
 type Data = { space?: string; messages?: Msg[]; validation?: boolean; dlMode?: string; expiresAt?: string; feedback?: string; reviewUrl?: string; folderId?: string; title: string; client: string; kind: string; approved: number[]; networks: Mock[]; message: string; createdAt: string; download: boolean; approvedV: number; versions: Version[]; comments: Comment[] };
 
@@ -315,7 +315,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
             );
           })()}
           {d.versions.map((x, i) => (
-            <WallTile key={x.v} x={x} label={`${isImg(x) ? "Photo" : "Vidéo"} ${i + 1}`} ratio={ratios[x.v] ?? 1.6} ok={isOk(x.v)} paused={lb} fns={tileFns}
+            <WallTile key={x.v} x={x} label={`${isImg(x) ? "Photo" : "Vidéo"} ${i + 1}`} ratio={x.r ? Math.min(2.4, Math.max(.45, x.r)) : ratios[x.v] ?? 1.6} ok={isOk(x.v)} paused={lb} fns={tileFns}
               todo={d.comments.filter((c) => c.version === x.v && !c.resolved).length} />
           ))}
           {/* Remplit la dernière ligne pour qu'elle ne s'étire pas */}

@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Images } from "lucide-react";
-import { makeThumbs, thumbsRunning, unreadable } from "@/lib/makeThumbs";
+import { makeThumbs, saveSizes, thumbsRunning, unreadable } from "@/lib/makeThumbs";
 import { noThumb } from "@/lib/noThumb";
 
-type F = { fileId: string; mime?: string; thumb?: string; light?: string; playable?: boolean };
+type F = { fileId: string; mime?: string; thumb?: string; light?: string; playable?: boolean; r?: number };
 type D = { id: string; title: string; files: string; storage?: string; purgedAt?: string | null };
 type Msg = (m: { ok: boolean; text: string }) => void;
 const missing = (d: { files: string }) => (JSON.parse(d.files || "[]") as F[]).filter(noThumb);
@@ -31,10 +31,13 @@ export function AutoThumbs({ list, onDone, onMsg }: { list: D[]; onDone: () => v
     if (started.current || !list.length || thumbsRunning() || window.matchMedia("(pointer: coarse)").matches) return;
     started.current = true;
     (async () => {
+      const live = list.filter((d) => d.storage === "r2" && !d.purgedAt);
+      // Formats d'abord (rapide) : la galerie du client réserve la bonne place à chaque fichier
+      for (const d of live) if (!off.current && (JSON.parse(d.files || "[]") as F[]).some((f) => f.thumb && !f.r)) await saveSizes(d.id, () => off.current).catch(() => {});
       const skip = unreadable(), sum = { made: 0, left: 0, why: "" };
-      for (const d of list) {
+      for (const d of live) {
         if (off.current) return;
-        if (d.storage !== "r2" || d.purgedAt || !missing(d).some((f) => !skip.has(f.fileId))) continue;
+        if (!missing(d).some((f) => !skip.has(f.fileId))) continue;
         try {
           const r = await makeThumbs(d.id, { skip, stop: () => off.current, onStep: (done, total) => setRun({ title: `Création des aperçus · ${d.title}`, done, total }) });
           sum.made += r.made; sum.left += r.left;

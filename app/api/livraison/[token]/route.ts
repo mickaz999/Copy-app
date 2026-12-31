@@ -11,7 +11,7 @@ import { addClientEmail, emailsOf, nameKey, spaceFor, spacePath } from "@/lib/cl
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-type F = { fileId: string; name: string };
+type F = { fileId: string; name: string; r?: number };
 const find = (token: string) => db.delivery.findUnique({ where: { token }, include: { comments: { orderBy: { createdAt: "asc" } }, messages: { orderBy: { createdAt: "asc" } } } });
 
 // Page client (sans connexion) : versions avec leurs liens de lecture Frame.io, commentaires
@@ -47,7 +47,7 @@ export async function GET(req: Request, { params }: { params: { token: string } 
       const dl = canDownload(d, i + 1);
       // Choix de qualité dispo dès le départ (même avant validation) : HD, léger, original
       const qualities = qualitiesOf(d, m);
-      return { qualities, v: i + 1, name: f.name || m.name, mediaType: m.mediaType, play: canDownload(d, i + 1) ? m.play : m.light, thumb: m.thumb, original: canDownload(d, i + 1) ? m.original : "", locked: d.download && !canDownload(d, i + 1), old: d.kind !== "videos" && i + 1 < files.length, ready: !!m.play, unplayable: d.storage === "r2" && !m.play };
+      return { qualities, r: f.r, v: i + 1, name: f.name || m.name, mediaType: m.mediaType, play: canDownload(d, i + 1) ? m.play : m.light, thumb: m.thumb, original: canDownload(d, i + 1) ? m.original : "", locked: d.download && !canDownload(d, i + 1), old: d.kind !== "videos" && i + 1 < files.length, ready: !!m.play, unplayable: d.storage === "r2" && !m.play };
     } catch {
       return { v: i + 1, name: f.name, mediaType: "", play: "", thumb: "", original: "", ready: false };
     }
