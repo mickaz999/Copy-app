@@ -3,8 +3,9 @@ import { fileUrl } from "@/lib/r2";
 
 // Fichier d'une livraison. Frame.io : { fileId, name }.
 // R2 : fileId = clé du fichier original, light = version 1080p (facultative), thumb = vignette,
+// r = format (largeur / hauteur), pour réserver la bonne place dans la galerie avant que la vignette arrive
 // playable = l'original se lit dans le navigateur (faux pour du ProRes, par exemple)
-export type DFile = { fileId: string; name: string; mime?: string; size?: number; light?: string; thumb?: string; playable?: boolean; replace?: number };
+export type DFile = { fileId: string; name: string; mime?: string; size?: number; light?: string; thumb?: string; playable?: boolean; replace?: number; r?: number };
 
 type Media = Awaited<ReturnType<typeof fileMedia>>;
 

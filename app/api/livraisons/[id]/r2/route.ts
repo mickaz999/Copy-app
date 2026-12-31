@@ -13,6 +13,8 @@ export const maxDuration = 30;
 //  add : fichier envoyé → brouillon (le client ne le voit pas encore)
 //  thumbLinks / thumbs : photos et vidéos déjà envoyées sans vignette (adresses à lire, puis vignettes à enregistrer)
 //  unDraft : retirer un brouillon ; send : montrer les brouillons au client (le mail part ensuite depuis l'app)
+const ratio = (v: unknown) => { const n = Number(v); return n > 0.05 && n < 20 ? n : 0; };
+
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   if (!r2Configured()) return NextResponse.json({ error: "R2 n'est pas configuré (variables R2_…)." }, { status: 500 });
   const d = await db.delivery.findUnique({ where: { id: params.id } });
@@ -45,13 +47,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       const todo = files.filter((f) => noThumb(f) && ownKey(f.fileId));
       return NextResponse.json({ links: await Promise.all(todo.map(async (f) => ({ fileId: f.fileId, video: !f.mime?.startsWith("image"), url: await fileUrl(f.light || f.fileId) }))) });
     }
+    // Vignettes déjà là mais format pas encore enregistré
+    if (b.action === "sizeLinks") {
+      const files: DFile[] = d.purgedAt ? [] : JSON.parse(d.files || "[]");
+      return NextResponse.json({ links: await Promise.all(files.filter((f) => f.thumb && !f.r && ownKey(f.thumb)).map(async (f) => ({ fileId: f.fileId, url: await fileUrl(f.thumb!) }))) });
+    }
     if (b.action === "thumbs") {
-      const items: { fileId: string; thumb: string }[] = Array.isArray(b.items) ? b.items.filter((x: { fileId?: unknown; thumb?: unknown }) => ownKey(x?.fileId) && ownKey(x?.thumb)) : [];
-      const map = new Map(items.map((x) => [x.fileId, x.thumb]));
+      const items: { fileId: string; thumb?: string; r?: number }[] = Array.isArray(b.items) ? b.items.filter((x: { fileId?: unknown; thumb?: unknown }) => ownKey(x?.fileId) && (x.thumb === undefined || ownKey(x.thumb))) : [];
+      const map = new Map(items.map((x) => [x.fileId, x]));
       // Écrit seulement si la liste n'a pas changé entre-temps (nouvel envoi en parallèle) ; sinon relit et recommence
       for (let i = 0, raw = d.files; i < 4; i++) {
         let saved = 0;
-        const files = (JSON.parse(raw || "[]") as DFile[]).map((f) => { const t = !f.thumb && map.get(f.fileId); if (!t) return f; saved++; return { ...f, thumb: t }; });
+        const files = (JSON.parse(raw || "[]") as DFile[]).map((f) => {
+          const x = map.get(f.fileId), r = ratio(x?.r);
+          const add = { ...(!f.thumb && x?.thumb ? { thumb: x.thumb } : {}), ...(!f.r && r ? { r } : {}) };
+          if (!Object.keys(add).length) return f;
+          saved++; return { ...f, ...add };
+        });
         if (!saved) return NextResponse.json({ saved });
         const r = await db.delivery.updateMany({ where: { id: d.id, files: raw }, data: { files: JSON.stringify(files) } });
         if (r.count) return NextResponse.json({ saved });
@@ -66,7 +78,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       const replace = Number.isInteger(b.replace) && b.replace >= 0 && b.replace < files.length ? Number(b.replace) : undefined;
       const f: DFile = {
         fileId: b.fileId, name: String(b.name ?? "").slice(0, 200), mime: String(b.mime ?? "").slice(0, 100), size: Number(b.size) || 0,
-        ...(b.light ? { light: b.light } : {}), ...(b.thumb ? { thumb: b.thumb } : {}), playable: b.playable !== false,
+        ...(b.light ? { light: b.light } : {}), ...(b.thumb ? { thumb: b.thumb } : {}), ...(ratio(b.r) ? { r: ratio(b.r) } : {}), playable: b.playable !== false,
         ...(replace !== undefined ? { replace } : {}),
       };
       // Une seule mise à jour en attente par vidéo : la précédente est remplacée

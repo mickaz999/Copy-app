@@ -72,3 +72,13 @@ export async function makeVideoThumb(url: string, ms = 20_000, signal?: AbortSig
     v.pause(); v.removeAttribute("src"); v.load(); // rend la mémoire tout de suite
   }
 }
+
+// Format (largeur / hauteur) d'une vignette, d'après son fichier ou son adresse. 0 = illisible
+export async function ratioOf(src: Blob | string): Promise<number> {
+  const url = typeof src === "string" ? src : URL.createObjectURL(src), img = new Image();
+  try {
+    await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = url; });
+    return img.naturalHeight ? Math.round((img.naturalWidth / img.naturalHeight) * 1000) / 1000 : 0;
+  } catch { return 0; }
+  finally { if (typeof src !== "string") URL.revokeObjectURL(url); }
+}

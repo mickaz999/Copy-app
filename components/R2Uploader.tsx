@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { CloudUpload, Film, Image as ImageIcon, Send, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { makePhotoThumb, makeVideoThumb } from "@/lib/photoThumb";
+import { makePhotoThumb, makeVideoThumb, ratioOf } from "@/lib/photoThumb";
 import { again } from "@/lib/again";
 import { newUploadState, sendParts } from "@/lib/upload";
 
@@ -50,8 +50,8 @@ export default function R2Uploader({ d, replace, onDone, onMsg }: {
       set(key, { step: "Envoi de l'original", pct: 0 });
       const main = await upload(d.id, file, { name: file.name, type: mime }, (pct) => set(key, { pct }));
       let light = "", thumb = "", warn = "";
-      let lightBlob: Blob | undefined;
-      const sendThumb = async (t: Blob | null) => { if (t) thumb = (await again(() => upload(d.id, t, { role: "thumb", slot: main.slot }, () => {})).catch(() => ({ key: "" }))).key; };
+      let lightBlob: Blob | undefined, r = 0;
+      const sendThumb = async (t: Blob | null) => { if (!t) return; r = await ratioOf(t); thumb = (await again(() => upload(d.id, t, { role: "thumb", slot: main.slot }, () => {})).catch(() => ({ key: "" }))).key; };
       if (p?.heavy || manual) {
         try {
           set(key, { step: manual ? "Version légère fournie" : "Fabrication de la version légère", pct: 0 });
@@ -80,7 +80,7 @@ export default function R2Uploader({ d, replace, onDone, onMsg }: {
       }
       // Jamais de fichier sans aperçu sans le dire
       if (!thumb && /^(image|video)/.test(mime)) warn = [warn, `Pas d'aperçu pour ce fichier : ton navigateur ne lit pas ce format, ou la connexion a coupé.${/hei[cf]/i.test(mime + file.name) ? " Photo HEIC : envoie-la depuis Safari, ou en JPEG." : ""}`].filter(Boolean).join(" ");
-      await api(`livraisons/${d.id}/r2`, "POST", { action: "add", fileId: main.key, name: file.name.replace(/\.[^.]+$/, ""), mime, size: file.size, light, thumb, playable: p ? p.playable : true, replace: rep });
+      await api(`livraisons/${d.id}/r2`, "POST", { action: "add", fileId: main.key, name: file.name.replace(/\.[^.]+$/, ""), mime, size: file.size, light, thumb, r, playable: p ? p.playable : true, replace: rep });
       set(key, { step: "ok", pct: 1, warn });
       onDone();
     } catch (e) {

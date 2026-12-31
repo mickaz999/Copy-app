@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { again } from "@/lib/again";
-import { makePhotoThumb, makeVideoThumb } from "@/lib/photoThumb";
+import { makePhotoThumb, makeVideoThumb, ratioOf } from "@/lib/photoThumb";
 import { upload } from "@/components/R2Uploader";
 
 const ext = (k: string) => (k.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "format inconnu").toUpperCase();
@@ -23,7 +23,7 @@ export async function makeThumbs(id: string, opt: { onStep: (done: number, total
     const links = all.filter((l) => !opt.skip?.has(l.fileId));
     opt.onStep(0, links.length);
     // Enregistrées par paquets : si la page se ferme, ce qui est fait reste fait
-    let ready: { fileId: string; thumb: string }[] = [];
+    let ready: { fileId: string; thumb: string; r: number }[] = [];
     const flush = async () => {
       const items = ready; ready = [];
       if (items.length) made += (await again(() => api<{ saved: number }>(`livraisons/${id}/r2`, "POST", { action: "thumbs", items }))).saved;
@@ -35,7 +35,7 @@ export async function makeThumbs(id: string, opt: { onStep: (done: number, total
         const t = l.video
           ? await again(() => makeVideoThumb(l.url))
           : await makePhotoThumb(await again(async () => { const r = await fetch(l.url); if (!r.ok) throw new Error("photo"); return r.blob(); }));
-        if (t) ready.push({ fileId: l.fileId, thumb: (await again(() => upload(id, t, { role: "thumb", slot: l.fileId.slice(0, l.fileId.lastIndexOf("/")) }, () => {}))).key });
+        if (t) ready.push({ fileId: l.fileId, r: await ratioOf(t), thumb: (await again(() => upload(id, t, { role: "thumb", slot: l.fileId.slice(0, l.fileId.lastIndexOf("/")) }, () => {}))).key });
         else { unread[ext(l.fileId)] = (unread[ext(l.fileId)] ?? 0) + 1; remember(l.fileId); }
       } catch { net++; /* fichier suivant : celui-ci restera à refaire */ }
       opt.onStep(++done, links.length);
@@ -48,4 +48,14 @@ export async function makeThumbs(id: string, opt: { onStep: (done: number, total
     ].join(", ");
     return { made, left: links.length - made, why };
   } finally { running = false; }
+}
+
+// Vignettes faites avant l'enregistrement du format : on le relève (petites images, 6 à la fois), sans rien renvoyer d'autre
+export async function saveSizes(id: string, stop: () => boolean) {
+  const { links } = await api<{ links: { fileId: string; url: string }[] }>(`livraisons/${id}/r2`, "POST", { action: "sizeLinks" });
+  for (let i = 0; i < links.length && !stop(); i += 60) {
+    const pack = links.slice(i, i + 60), items: { fileId: string; r: number }[] = [];
+    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { for (let l = pack.shift(); l; l = pack.shift()) { const r = await ratioOf(l.url); if (r) items.push({ fileId: l.fileId, r }); } }));
+    if (items.length) await again(() => api(`livraisons/${id}/r2`, "POST", { action: "thumbs", items }));
+  }
 }
