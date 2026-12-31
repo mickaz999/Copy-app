@@ -35,13 +35,21 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
   const tell = useRef(onState); tell.current = onState;
 
   useEffect(() => {
-    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setNear(true); o.disconnect(); } }, { rootMargin: "600px 0px" });
+    // Téléphone : l'image est retirée dès qu'on s'en éloigne, sinon une galerie de 500 fichiers remplit la mémoire
+    const phone = isPhone();
+    let seen = false;
+    const o = new IntersectionObserver((e) => {
+      const on = e[e.length - 1].isIntersecting;
+      if (on) { seen = true; setNear(true); if (!phone) o.disconnect(); } else if (seen) { seen = false; setNear(false); }
+    }, { rootMargin: "600px 0px" });
     if (box.current) o.observe(box.current);
     return () => o.disconnect();
   }, []);
-  useEffect(() => { if (near) tell.current(state); }, [near, state]);
+  // Vignette retirée pendant son chargement : elle ne compte plus dans « Les aperçus se chargent… »
+  const told = useRef(false);
+  useEffect(() => { if (near || told.current) { told.current = near; tell.current(near ? state : "ok"); } }, [near, state]);
   useEffect(() => {
-    if (!near || !light) return;
+    if (!near || !light || small) return;
     let on = true;
     shrink(origin, () => on).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState("err"));
     return () => { on = false; };
