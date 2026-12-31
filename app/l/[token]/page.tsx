@@ -3,7 +3,7 @@ import { tokenOf } from "@/lib/site";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, X, ArrowUpRight, ChevronLeft, Mic, Square, Star, CheckCircle2, Download, MessageSquare, Clock, Folder, FileImage, Film, ChevronRight, Layers, Heart, MessageCircle, Send, Bookmark, Music2, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Play, Pause, SkipForward, Volume2, Settings, Maximize, Subtitles, RectangleHorizontal } from "lucide-react";
 import Logo from "@/components/Logo";
-import WallMedia, { FullPhoto, type WallState } from "@/components/WallMedia";
+import WallMedia, { FullPhoto, isPhone, type WallState } from "@/components/WallMedia";
 import Steps from "@/components/Steps";
 import LivLoader, { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
@@ -73,6 +73,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const setR = (v: number, w: number, h: number) => w && h && setRatios((r) => (r[v] ? r : { ...r, [v]: Math.min(2.4, Math.max(.45, w / h)) }));
   // Aperçus de la galerie : le client voit que ça charge, que c'est lent, ou que ça a échoué
   const [wm, setWm] = useState<Record<number, WallState>>({});
+  // Téléphone : aperçus réduits sur l'appareil quand la photo n'en a pas (l'original pèse trop en mémoire)
+  const [small, setSmall] = useState<Record<number, string>>({});
   const [playing, setPlaying] = useState(false);
   // Adresses que cet appareil n'arrive pas à lire (HEVC sur certains Android / PC, fichier absent)
   const [bad, setBad] = useState<string[]>([]);
@@ -212,13 +214,17 @@ export default function Livraison({ params }: { params: { token: string } }) {
   // Fichier trop « pro » pour le navigateur (ProRes…) : pas d'aperçu, mais on peut valider et télécharger
   const canApprove = !!cur?.ready || !!cur?.unplayable;
   // Format connu dès l'image d'aperçu, avant que la vidéo ne se charge (sinon le lecteur change de taille au clic)
-  if (cur?.thumb && ratioFor.current !== cur.thumb) {
+  if (cur?.thumb && cur.thumb !== cur.play && ratioFor.current !== cur.thumb) {
     ratioFor.current = cur.thumb;
     const img = new Image();
     img.onload = () => img.naturalHeight && setRatio(img.naturalWidth / img.naturalHeight);
     img.src = cur.thumb;
   }
+  const isImg = (x: Version) => x.mediaType.startsWith("image");
   const vertical = ratio < 1;
+  const light = isPhone();
+  // Vrai aperçu léger, ou vide : une photo envoyée sans aperçu reçoit l'original à la place
+  const mini = (x: Version) => (isImg(x) && x.thumb === x.play ? "" : x.thumb);
   // Qualité choisie, sinon la première que l'appareil sait lire ; vide = aucune ne passe
   const playable = (cur?.qualities ?? []).filter((x) => !bad.includes(x.url));
   const source = (playable.find((x) => x.key === quality) ?? playable[0])?.url || (cur?.play && !bad.includes(cur.play) ? cur.play : "");
@@ -228,7 +234,6 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const mocks = MOCKS.filter(([k]) => k === "player" || !!d.networks?.includes(k));
   if (!mocks.some(([k]) => k === mock)) setTimeout(() => setMock("player"));
   // Livraison de photos (ou mixte) : galerie de vignettes ; téléchargement de tout d'un coup
-  const isImg = (x: Version) => x.mediaType.startsWith("image");
   // Plusieurs vidéos / photos différentes : galerie de vignettes
   const gallery = d.versions.length > 1 && (multi || d.versions.some(isImg));
   const idx = d.versions.findIndex((x) => x.v === cur.v);
@@ -258,9 +263,9 @@ export default function Livraison({ params }: { params: { token: string } }) {
   return (
     <div className="liv dark" onContextMenu={(e) => { if ((e.target as HTMLElement).closest("video, img, .liv-wcard, .mock-screen")) e.preventDefault(); }} onDragStart={(e) => { if ((e.target as HTMLElement).closest("video, img")) e.preventDefault(); }}>
       {/* Fond : vignette de la vidéo floutée, en fondu vers le noir */}
-      <div className="liv-bg" style={cur?.thumb || (cur && !isVideo && !wall) ? { backgroundImage: `url("${cur.thumb || cur.play}")` } : undefined}>
+      <div className="liv-bg" style={cur && (mini(cur) || (!isVideo && !wall && !light)) ? { backgroundImage: `url("${cur.thumb || cur.play}")` } : undefined}>
         {/* Sans vignette Frame.io, on prend une image de la vidéo elle-même */}
-        {!cur?.thumb && cur?.play && isVideo && <video key={cur.v} src={`${cur.play}#t=1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden />}
+        {!light && !cur?.thumb && cur?.play && isVideo && <video key={cur.v} src={`${cur.play}#t=1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden />}
       </div>
       <div className="liv-top"><a className="logo-link" href="https://maderinoprod.com" target="_blank" rel="noreferrer" aria-label="maderinoprod.com"><Logo /></a>{d.space ? <a className="liv-space" href={d.space}>← Tout mon espace</a> : <span className="muted small">Livraison privée</span>}</div>
       <header className="liv-hero">
@@ -305,7 +310,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
             const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
             return (
               <button key={x.v} className="ghost liv-wcard" style={{ ["--r" as string]: ratios[x.v] ?? 1.6 }} onClick={() => { setV(x.v); setNow(0); setRatio(ratios[x.v] ?? 16 / 9); setLb(true); }}>
-                <WallMedia src={x.thumb || x.play} video={!x.thumb && !isImg(x)} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
+                <WallMedia src={mini(x) || (light && !isImg(x) ? "" : x.play)} video={!x.thumb && !isImg(x)} heavy={!mini(x) && isImg(x)} onSmall={(u) => setSmall((m) => ({ ...m, [x.v]: u }))} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
                 <span className="liv-wshade" />
                 <span className="liv-gnum">{String(i + 1).padStart(2, "0")}</span>
                 {isOk(x.v) && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
@@ -387,7 +392,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
           <div className={`liv-stage mock-${isVideo ? pm : "player"}`}>
           {cur?.ready && !noRead && (isVideo
             ? <div className="mock-screen" onClick={() => { if (pm !== "player" && video.current) video.current.paused ? video.current.play() : video.current.pause(); }}>
-              <video key={`${cur.v}-${quality}-${bad.length}`} ref={video} src={source} onError={(e) => { if ((e.currentTarget.error?.code ?? 0) >= 3) setBad((l) => (l.includes(source) ? l : [...l, source])); }} poster={cur.thumb || undefined} controls={pm === "player"} playsInline preload="auto" loop={pm !== "player" && pm !== "youtube"}
+              <video key={`${cur.v}-${quality}-${bad.length}`} ref={video} src={source} onError={(e) => { if ((e.currentTarget.error?.code ?? 0) >= 3) setBad((l) => (l.includes(source) ? l : [...l, source])); }} poster={cur.thumb || undefined} controls={pm === "player"} playsInline preload={light ? "metadata" : "auto"} loop={pm !== "player" && pm !== "youtube"}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
                 // Téléchargement non autorisé : on retire l'option du menu du lecteur et le clic droit
                 // Le lecteur lit une version recompressée par Frame.io : le téléchargement passe uniquement par le bouton (fichier original)
@@ -433,7 +438,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
                 </div>
               )}
             </div>
-            : <FullPhoto key={cur.v} src={cur.play} thumb={cur.thumb} />)}
+            : <FullPhoto key={cur.v} src={cur.play} thumb={mini(cur) || small[cur.v] || ""} />)}
           {isVideo && pm === "youtube" && (
             <div className="mock-yt-info">
               <b>{d.title}</b>
@@ -465,7 +470,9 @@ export default function Livraison({ params }: { params: { token: string } }) {
                   return (
                     <button key={x.v} className={`ghost liv-gcard ${x.v === cur.v ? "on" : ""}`} onClick={() => { setV(x.v); setNow(0); setRatio(16 / 9); }}>
                       <span className="liv-gthumb">
-                        {x.thumb || isImg(x)
+                        {light && !mini(x)
+                          ? small[x.v] ? <img src={small[x.v]} alt="" /> : null
+                          : x.thumb || isImg(x)
                           ? <img src={x.thumb || x.play} alt="" loading="lazy" />
                           : <video src={`${x.play}#t=1`} muted playsInline preload="metadata" tabIndex={-1} />}
                         {!isImg(x) && <span className="liv-gplay"><Play size={13} fill="#fff" strokeWidth={0} /></span>}
