@@ -1,17 +1,17 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { ImageOff } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { CheckCircle2, ImageOff, Play } from "lucide-react";
 import { makePhotoThumb, makeVideoThumb } from "@/lib/photoThumb";
 
 // Téléphone / tablette : peu de mémoire, la page plante si elle affiche plusieurs originaux ou vidéos à la fois
 export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 // Fichiers sans aperçu léger (photo ou vidéo) : image fabriquée sur l'appareil, une seule à la fois
 let queue: Promise<unknown> = Promise.resolve();
-const shrink = (src: string, video: boolean, wanted: () => boolean) => {
+const shrink = (src: string, video: boolean, signal: AbortSignal) => {
   const job = queue.then(async () => {
-    if (!wanted()) return null;
-    if (video) { const b = await makeVideoThumb(src, 8000); if (!b) throw new Error("vidéo"); return URL.createObjectURL(b); }
-    const r = await fetch(src);
+    if (signal.aborted) return null;
+    if (video) { const b = await makeVideoThumb(src, 8000, signal); if (!b) throw new Error("vidéo"); return URL.createObjectURL(b); }
+    const r = await fetch(src, { signal });
     if (!r.ok) throw new Error("photo");
     const b = await makePhotoThumb(await r.blob());
     if (!b) throw new Error("photo");
@@ -25,12 +25,14 @@ const SLOW = 10_000;
 export type WallState = "load" | "slow" | "ok" | "err";
 
 // Vignette de la galerie : chargée à l'approche de l'écran, avec un état visible (en cours, lent, en échec)
-export default function WallMedia({ src: origin, video, heavy = false, onSmall, onSize, onState }: { src: string; video: boolean; heavy?: boolean; onSmall?: (url: string) => void; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
+export default function WallMedia({ src: origin, video, heavy = false, paused = false, onSmall, onSize, onState }: { src: string; video: boolean; heavy?: boolean; paused?: boolean; onSmall?: (url: string) => void; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const [light] = useState(() => heavy && isPhone()); // aperçu à fabriquer avant affichage
   const [small, setSmall] = useState("");
   const src = light ? small : origin;
-  const [near, setNear] = useState(false);
+  const [seen, setNear] = useState(false);
+  // Fichier ouvert en grand : les vignettes pas encore arrivées s'arrêtent, toute la connexion va à ce qu'on regarde
+  const near = seen && !paused;
   const [state, setState] = useState<WallState>(origin ? "load" : "ok"); // rien à charger (vidéo illisible dans le navigateur)
   const [tries, setTries] = useState(0);
   const tell = useRef(onState); tell.current = onState;
@@ -52,8 +54,9 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
   useEffect(() => {
     if (!near || !light || small || !origin) return;
     let on = true;
-    shrink(origin, video, () => on).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState(video ? "ok" : "err")); // vidéo : le nom et le bouton lecture suffisent
-    return () => { on = false; };
+    const ctl = new AbortController();
+    shrink(origin, video, ctl.signal).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState(video ? "ok" : "err")); // vidéo : le nom et le bouton lecture suffisent
+    return () => { on = false; ctl.abort(); };
   }, [near, light]);
   useEffect(() => {
     if (!near || state !== "load") return;
@@ -68,7 +71,7 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
 
   return (
     <span ref={box} className={`wm ${state}`}>
-      {near && src && state !== "err" && (video && !light
+      {(near || (seen && state === "ok")) && src && state !== "err" && (video && !light
         ? <video key={tries} src={`${src}#t=1`} muted playsInline preload="metadata" tabIndex={-1} onError={fail} onLoadedMetadata={(e) => { onSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight); setState("ok"); }} />
         : <img key={tries} src={src} alt="" onError={fail} onLoad={(e) => { onSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); setState("ok"); }} />)}
       {(state === "load" || state === "slow") && <i className="wm-spin" />}
@@ -76,6 +79,26 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
     </span>
   );
 }
+
+type TileFile = { v: number; play: string; thumb: string; name: string; mediaType: string };
+export type TileFns = { open: (v: number) => void; small: (v: number, url: string) => void; size: (v: number, w: number, h: number) => void; state: (v: number, s: WallState) => void };
+
+// Une case de la galerie. Mémorisée : lire une vidéo ou passer à la suivante ne redessine pas les 500 autres
+export const WallTile = memo(function WallTile({ x, ratio, ok, todo, paused, label, fns }: { x: TileFile; ratio: number; ok: boolean; todo: number; paused: boolean; label: string; fns: TileFns }) {
+  const img = x.mediaType.startsWith("image");
+  // Vrai aperçu léger, ou vide : une photo envoyée sans aperçu reçoit l'original à la place
+  const mini = img && x.thumb === x.play ? "" : x.thumb;
+  return (
+    <button className="ghost liv-wcard" aria-label={label} style={{ ["--r" as string]: ratio }} onClick={() => fns.open(x.v)}>
+      <WallMedia src={mini || x.play} video={!x.thumb && !img} heavy={!mini} paused={paused} onSmall={(u) => fns.small(x.v, u)} onSize={(w, h) => fns.size(x.v, w, h)} onState={(s) => fns.state(x.v, s)} />
+      <span className="liv-wshade" />
+      {ok && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
+      {todo > 0 && <span className="liv-gtodo">{todo} retour{todo > 1 ? "s" : ""}</span>}
+      {!img && <span className="liv-wplay"><Play size={22} fill="#fff" strokeWidth={0} /></span>}
+      {!img && !x.thumb && <span className="liv-wtitle">{x.name || label}</span>}
+    </button>
+  );
+});
 
 // Photo ouverte en grand : l'aperçu tout de suite, puis la pleine qualité par-dessus
 export function FullPhoto({ src, thumb }: { src: string; thumb: string }) {

@@ -3,7 +3,7 @@ import { tokenOf } from "@/lib/site";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, X, ArrowUpRight, ChevronLeft, Mic, Square, Star, CheckCircle2, Download, MessageSquare, Clock, Folder, FileImage, Film, ChevronRight, Layers, Heart, MessageCircle, Send, Bookmark, Music2, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Play, Pause, SkipForward, Volume2, Settings, Maximize, Subtitles, RectangleHorizontal } from "lucide-react";
 import Logo from "@/components/Logo";
-import WallMedia, { FullPhoto, isPhone, type WallState } from "@/components/WallMedia";
+import { FullPhoto, WallTile, isPhone, type TileFns, type WallState } from "@/components/WallMedia";
 import Steps from "@/components/Steps";
 import LivLoader, { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
@@ -75,6 +75,14 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const [wm, setWm] = useState<Record<number, WallState>>({});
   // Téléphone : aperçus réduits sur l'appareil quand la photo n'en a pas (l'original pèse trop en mémoire)
   const [small, setSmall] = useState<Record<number, string>>({});
+  // Actions des cases de la galerie : toujours le même objet, pour que les cases ne se redessinent pas
+  const ratiosNow = useRef(ratios); ratiosNow.current = ratios;
+  const tileFns = useRef<TileFns>({
+    open: (n) => { setV(n); setNow(0); setRatio(ratiosNow.current[n] ?? 16 / 9); setLb(true); },
+    small: (n, url) => setSmall((m) => ({ ...m, [n]: url })),
+    size: (n, w, h) => setR(n, w, h),
+    state: (n, st) => setWm((m) => (m[n] === st ? m : { ...m, [n]: st })),
+  }).current;
   const [playing, setPlaying] = useState(false);
   // Adresses que cet appareil n'arrive pas à lire (HEVC sur certains Android / PC, fichier absent)
   const [bad, setBad] = useState<string[]>([]);
@@ -291,7 +299,7 @@ export default function Livraison({ params }: { params: { token: string } }) {
             : approved
             ? <span className="ok-pill"><CheckCircle2 size={15} /> {multi ? "Vidéo validée" : `V${cur.v} validée`}</span>
             : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider ${multi ? `« ${lab(cur)} »` : `la V${cur.v}`} ? Je serai prévenu que c'est bon pour toi.`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> {multi ? (isImg(cur) ? "Valider cette photo" : "Valider cette vidéo") : `Valider la V${cur.v}`}</button>}
-          {cur?.original && <SaveButton href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
+          {cur?.original && <SaveButton key={cur.v} href={dl(cur.v)} label={files.length > 1 ? (isImg(cur) ? "Cette photo" : "Cette vidéo") : "Télécharger"} />}
           {cur?.locked && !cur.old && <span className="liv-locked" title="Le téléchargement s'ouvre une fois validé"><Download size={15} /> Téléchargement après validation</span>}
           </>}
           {files.length > 1 && <SaveAll reviewUrl={d.reviewUrl} count={files.length} src={(i) => `${dl(files[i].v)}&url=1`} direct={(i) => dl(files[i].v)} fallback={downloadAll} label={`Tout télécharger (${files.length})`} noun={noun} />}
@@ -306,20 +314,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
               <p className="wm-status" role="status"><span><i className="wm-spin" /> {slow ? "Connexion lente, mais ça charge toujours." : "Les aperçus se chargent…"}</span></p>
             );
           })()}
-          {d.versions.map((x, i) => {
-            const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
-            return (
-              <button key={x.v} className="ghost liv-wcard" style={{ ["--r" as string]: ratios[x.v] ?? 1.6 }} onClick={() => { setV(x.v); setNow(0); setRatio(ratios[x.v] ?? 16 / 9); setLb(true); }}>
-                <WallMedia src={mini(x) || x.play} video={!x.thumb && !isImg(x)} heavy={!mini(x)} onSmall={(u) => setSmall((m) => ({ ...m, [x.v]: u }))} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
-                <span className="liv-wshade" />
-                <span className="liv-gnum">{String(i + 1).padStart(2, "0")}</span>
-                {isOk(x.v) && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
-                {todo > 0 && <span className="liv-gtodo">{todo} retour{todo > 1 ? "s" : ""}</span>}
-                {!isImg(x) && <span className="liv-wplay"><Play size={22} fill="#fff" strokeWidth={0} /></span>}
-                {!isImg(x) && !x.thumb && <span className="liv-wtitle">{x.name || lab(x)}</span>}
-              </button>
-            );
-          })}
+          {d.versions.map((x, i) => (
+            <WallTile key={x.v} x={x} label={`${isImg(x) ? "Photo" : "Vidéo"} ${i + 1}`} ratio={ratios[x.v] ?? 1.6} ok={isOk(x.v)} paused={lb} fns={tileFns}
+              todo={d.comments.filter((c) => c.version === x.v && !c.resolved).length} />
+          ))}
           {/* Remplit la dernière ligne pour qu'elle ne s'étire pas */}
           <span className="liv-wfill" />
         </section>
@@ -343,12 +341,17 @@ export default function Livraison({ params }: { params: { token: string } }) {
           <button className="ghost liv-lb-close" onClick={() => setLb(false)} aria-label="Fermer"><X size={20} /></button>
           <span className="liv-lb-count">{idx + 1} / {d.versions.length}</span>
           <span style={{ flex: 1 }} />
+          {d.versions.length > 1 && <div className="liv-lb-nav">
+            <button className="ghost" aria-label="Fichier précédent" onClick={() => go(-1)}><ChevronLeft size={20} /></button>
+            <button className="ghost" aria-label="Fichier suivant" onClick={() => go(1)}><ChevronRight size={20} /></button>
+          </div>}
           {/* Sur téléphone : barre d'actions fixée en bas de l'écran */}
           <div className="liv-lb-actions">
             {!needOk ? null : approved
               ? <span className="ok-pill"><CheckCircle2 size={15} /> {isImg(cur) ? "Photo validée" : "Vidéo validée"}</span>
               : <button className="primary" disabled={busy || !canApprove} onClick={() => confirm(`Valider « ${lab(cur)} » ?`) && post({ action: "approve", version: cur.v, author })}><CheckCircle2 size={16} /> Valider</button>}
-            {cur?.original && <SaveButton href={dl(cur.v)} label="Télécharger" />}
+            {cur?.original && <SaveButton key={cur.v} main={!needOk || approved} href={dl(cur.v)} label={!needOk || approved ? (isImg(cur) ? "Télécharger cette photo" : "Télécharger cette vidéo") : "Télécharger"} />}
+            {cur?.locked && !cur.old && needOk && !approved && <span className="liv-locked"><Download size={15} /> Téléchargement après validation</span>}
           </div>
         </div>
       )}
@@ -573,26 +576,36 @@ function Review({ url, big }: { url: string; big: boolean }) {
 }
 
 // Téléchargement ; sur iPhone / iPad : propose « Enregistrer dans Photos » (feuille de partage)
-function SaveButton({ href, label }: { href: string; label: string }) {
+function SaveButton({ href, label, main = false }: { href: string; label: string; main?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState<number | null>(null); // préparation en cours (0 à 100)
+  const stop = useRef<AbortController>();
+  // Passage à un autre fichier : la préparation s'arrête et la mémoire est rendue
+  useEffect(() => () => stop.current?.abort(), []);
   const ios = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent) && !!navigator.canShare;
   async function prepare() {
     if (!ios) { window.open(href, "_blank"); return; }
-    setBusy(true);
+    const ctl = (stop.current = new AbortController());
+    setPct(0);
     try {
-      const info = await (await fetch(`${href}&url=1`)).json();
-      const r = await fetch(info.url);
-      if (!r.ok) throw new Error("Fichier indisponible");
-      const blob = await r.blob();
-      const f = new File([blob], info.name || "fichier", { type: info.type || blob.type });
+      const info = await (await fetch(`${href}&url=1`, { signal: ctl.signal })).json();
+      const r = await fetch(info.url, { signal: ctl.signal });
+      if (!r.ok || !r.body) throw new Error("Fichier indisponible");
+      const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts: BlobPart[] = [];
+      for (let got = 0; ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        if (total) setPct(Math.min(99, Math.round((got / total) * 100)));
+      }
+      const f = new File(parts, info.name || "fichier", { type: info.type || r.headers.get("content-type") || "" });
       if (navigator.canShare({ files: [f] })) setFile(f); else window.open(href, "_blank");
-    } catch { window.open(href, "_blank"); }
-    finally { setBusy(false); }
+    } catch { if (!ctl.signal.aborted) window.open(href, "_blank"); }
+    finally { if (!ctl.signal.aborted) setPct(null); }
   }
   // Le partage doit partir d'un appui : 2e bouton une fois le fichier prêt
   if (file) return <button className="primary" onClick={() => navigator.share({ files: [file] }).then(() => setFile(null)).catch(() => {})}><Download size={16} /> Enregistrer dans Photos</button>;
-  return <button disabled={busy} onClick={prepare}><Download size={16} /> {busy ? "Préparation…" : label}</button>;
+  return <button className={main ? "primary" : ""} disabled={pct !== null} onClick={prepare}><Download size={16} /> {pct === null ? label : `Préparation…${pct ? ` ${pct} %` : ""}`}</button>;
 }
 
 
