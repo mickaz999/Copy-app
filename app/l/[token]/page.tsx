@@ -3,7 +3,7 @@ import { tokenOf } from "@/lib/site";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, X, ArrowUpRight, ChevronLeft, Mic, Square, Star, CheckCircle2, Download, MessageSquare, Clock, Folder, FileImage, Film, ChevronRight, Layers, Heart, MessageCircle, Send, Bookmark, Music2, ThumbsUp, ThumbsDown, Share2, MoreHorizontal, Play, Pause, SkipForward, Volume2, Settings, Maximize, Subtitles, RectangleHorizontal } from "lucide-react";
 import Logo from "@/components/Logo";
-import WallMedia, { FullPhoto, isPhone, type WallState } from "@/components/WallMedia";
+import { FullPhoto, WallTile, isPhone, type TileFns, type WallState } from "@/components/WallMedia";
 import Steps from "@/components/Steps";
 import LivLoader, { MiniLoader } from "@/components/LivLoader";
 import ContactBlock from "@/components/ContactBlock";
@@ -75,6 +75,14 @@ export default function Livraison({ params }: { params: { token: string } }) {
   const [wm, setWm] = useState<Record<number, WallState>>({});
   // Téléphone : aperçus réduits sur l'appareil quand la photo n'en a pas (l'original pèse trop en mémoire)
   const [small, setSmall] = useState<Record<number, string>>({});
+  // Actions des cases de la galerie : toujours le même objet, pour que les cases ne se redessinent pas
+  const ratiosNow = useRef(ratios); ratiosNow.current = ratios;
+  const tileFns = useRef<TileFns>({
+    open: (n) => { setV(n); setNow(0); setRatio(ratiosNow.current[n] ?? 16 / 9); setLb(true); },
+    small: (n, url) => setSmall((m) => ({ ...m, [n]: url })),
+    size: (n, w, h) => setR(n, w, h),
+    state: (n, st) => setWm((m) => (m[n] === st ? m : { ...m, [n]: st })),
+  }).current;
   const [playing, setPlaying] = useState(false);
   // Adresses que cet appareil n'arrive pas à lire (HEVC sur certains Android / PC, fichier absent)
   const [bad, setBad] = useState<string[]>([]);
@@ -306,20 +314,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
               <p className="wm-status" role="status"><span><i className="wm-spin" /> {slow ? "Connexion lente, mais ça charge toujours." : "Les aperçus se chargent…"}</span></p>
             );
           })()}
-          {d.versions.map((x, i) => {
-            const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
-            return (
-              <button key={x.v} className="ghost liv-wcard" style={{ ["--r" as string]: ratios[x.v] ?? 1.6 }} onClick={() => { setV(x.v); setNow(0); setRatio(ratios[x.v] ?? 16 / 9); setLb(true); }}>
-                <WallMedia src={mini(x) || x.play} video={!x.thumb && !isImg(x)} heavy={!mini(x)} onSmall={(u) => setSmall((m) => ({ ...m, [x.v]: u }))} onSize={(w, h) => setR(x.v, w, h)} onState={(s) => setWm((m) => (m[x.v] === s ? m : { ...m, [x.v]: s }))} />
-                <span className="liv-wshade" />
-                <span className="liv-gnum">{String(i + 1).padStart(2, "0")}</span>
-                {isOk(x.v) && <span className="liv-wok"><CheckCircle2 size={14} /> Validée</span>}
-                {todo > 0 && <span className="liv-gtodo">{todo} retour{todo > 1 ? "s" : ""}</span>}
-                {!isImg(x) && <span className="liv-wplay"><Play size={22} fill="#fff" strokeWidth={0} /></span>}
-                {!isImg(x) && !x.thumb && <span className="liv-wtitle">{x.name || lab(x)}</span>}
-              </button>
-            );
-          })}
+          {d.versions.map((x, i) => (
+            <WallTile key={x.v} x={x} label={`${isImg(x) ? "Photo" : "Vidéo"} ${i + 1}`} ratio={ratios[x.v] ?? 1.6} ok={isOk(x.v)} paused={lb} fns={tileFns}
+              todo={d.comments.filter((c) => c.version === x.v && !c.resolved).length} />
+          ))}
           {/* Remplit la dernière ligne pour qu'elle ne s'étire pas */}
           <span className="liv-wfill" />
         </section>
@@ -343,6 +341,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
           <button className="ghost liv-lb-close" onClick={() => setLb(false)} aria-label="Fermer"><X size={20} /></button>
           <span className="liv-lb-count">{idx + 1} / {d.versions.length}</span>
           <span style={{ flex: 1 }} />
+          {d.versions.length > 1 && <div className="liv-lb-nav">
+            <button className="ghost" aria-label="Fichier précédent" onClick={() => go(-1)}><ChevronLeft size={20} /></button>
+            <button className="ghost" aria-label="Fichier suivant" onClick={() => go(1)}><ChevronRight size={20} /></button>
+          </div>}
           {/* Sur téléphone : barre d'actions fixée en bas de l'écran */}
           <div className="liv-lb-actions">
             {!needOk ? null : approved

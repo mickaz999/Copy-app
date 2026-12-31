@@ -40,12 +40,13 @@ export async function makePhotoThumb(file: Blob): Promise<Blob | null> {
 
 // Vignette JPEG d'une vidéo en ligne (image à 1 s, 640 px de large au plus). Le navigateur ne lit que le début du fichier.
 // null = vidéo que ce navigateur ne lit pas ; erreur = trop long (connexion)
-export async function makeVideoThumb(url: string, ms = 20_000): Promise<Blob | null> {
+export async function makeVideoThumb(url: string, ms = 20_000, signal?: AbortSignal): Promise<Blob | null> {
   const v = document.createElement("video");
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     v.crossOrigin = "anonymous"; v.muted = true; v.playsInline = true; v.preload = "auto";
     const ready = await new Promise<boolean>((ok, ko) => {
+      signal?.addEventListener("abort", () => ko(new Error("arrêté")), { once: true });
       timer = setTimeout(() => ko(new Error("vidéo trop longue à charger")), ms);
       const check = () => { if (v.readyState >= 2 && !v.seeking && v.currentTime > 0) ok(true); };
       v.onerror = () => ok(false);
