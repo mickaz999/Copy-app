@@ -2890,3 +2890,12 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
 .esp-thumb img { transition: opacity .3s; }
 .esp-thumb.load img { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .esp-thumb.load { animation: none; } }
+
+/* Livraison sur téléphone : pas de flou (chaque zone floutée coûte de la mémoire, la page plantait sur iPhone) */
+@media (pointer: coarse) {
+  .liv.dark, .liv.dark * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .liv-bg { filter: none; transform: none; opacity: .35; }
+  .liv.dark .liv-hero, .liv.dark .liv-side { background-color: #171412 !important; }
+  .liv-lightbox { background: #0c0b0a; }
+  .liv-wplay, .liv-gplay { background: rgba(0, 0, 0, .55); }
+}

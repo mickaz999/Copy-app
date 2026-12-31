@@ -15,7 +15,9 @@ export async function makePhotoThumb(file: Blob): Promise<Blob | null> {
     // Fond blanc : un PNG transparent deviendrait noir en JPEG
     g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     g.drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.8));
+    const out = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.8));
+    c.width = c.height = 0; // Safari garde sinon la mémoire du dessin
+    return out;
   } catch { return null; } // format que le navigateur ne lit pas (HEIC, RAW…) : la galerie garde l'original
   finally { bmp?.close(); }
 }

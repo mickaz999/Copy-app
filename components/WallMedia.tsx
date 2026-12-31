@@ -1,15 +1,36 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ImageOff } from "lucide-react";
+import { makePhotoThumb } from "@/lib/photoThumb";
+
+// Téléphone / tablette : peu de mémoire, la page plante si elle affiche plusieurs originaux ou vidéos à la fois
+export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+// Photos sans aperçu léger : réduites sur l'appareil, une seule à la fois
+let queue: Promise<unknown> = Promise.resolve();
+const shrink = (src: string, wanted: () => boolean) => {
+  const job = queue.then(async () => {
+    if (!wanted()) return null;
+    const r = await fetch(src);
+    if (!r.ok) throw new Error("photo");
+    const b = await makePhotoThumb(await r.blob());
+    if (!b) throw new Error("photo");
+    return URL.createObjectURL(b);
+  });
+  queue = job.catch(() => {});
+  return job;
+};
 
 const SLOW = 10_000;
 export type WallState = "load" | "slow" | "ok" | "err";
 
 // Vignette de la galerie : chargée à l'approche de l'écran, avec un état visible (en cours, lent, en échec)
-export default function WallMedia({ src, video, onSize, onState }: { src: string; video: boolean; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
+export default function WallMedia({ src: origin, video, heavy = false, onSmall, onSize, onState }: { src: string; video: boolean; heavy?: boolean; onSmall?: (url: string) => void; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
   const box = useRef<HTMLSpanElement>(null);
+  const [light] = useState(() => heavy && isPhone()); // original à réduire avant affichage
+  const [small, setSmall] = useState("");
+  const src = light ? small : origin;
   const [near, setNear] = useState(false);
-  const [state, setState] = useState<WallState>(src ? "load" : "ok"); // rien à charger (vidéo illisible dans le navigateur)
+  const [state, setState] = useState<WallState>(origin ? "load" : "ok"); // rien à charger (vidéo illisible dans le navigateur)
   const [tries, setTries] = useState(0);
   const tell = useRef(onState); tell.current = onState;
 
@@ -19,6 +40,12 @@ export default function WallMedia({ src, video, onSize, onState }: { src: string
     return () => o.disconnect();
   }, []);
   useEffect(() => { if (near) tell.current(state); }, [near, state]);
+  useEffect(() => {
+    if (!near || !light) return;
+    let on = true;
+    shrink(origin, () => on).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState("err"));
+    return () => { on = false; };
+  }, [near, light]);
   useEffect(() => {
     if (!near || state !== "load") return;
     // Vidéo sans image d'aperçu : certains téléphones ne la chargent qu'à la lecture, on n'attend pas sans fin
