@@ -17,8 +17,9 @@ export async function probe(file: File): Promise<Probe | null> {
     const width = track.displayWidth, height = track.displayHeight;
     const bitrate = duration > 0 ? (file.size * 8) / duration : 0;
     const playable = PLAYABLE.includes(track.codec ?? "");
-    // Lourd : plus grand que 1080p, ou plus de 20 Mb/s, ou illisible tel quel dans un navigateur
-    const heavy = Math.min(width, height) > 1080 || bitrate > 20e6 || !playable;
+    // Lourd : plus grand que 1080p, ou plus de 20 Mb/s, ou illisible tel quel dans un navigateur.
+    // HEVC : lu par les iPhone, pas par tous les Android et PC → version légère (H.264) aussi
+    const heavy = Math.min(width, height) > 1080 || bitrate > 20e6 || !playable || track.codec === "hevc";
     return { video: true, width, height, duration, bitrate, playable, heavy };
   } catch { return null; }
 }
