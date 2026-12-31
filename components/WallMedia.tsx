@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ImageOff } from "lucide-react";
-import { makePhotoThumb } from "@/lib/photoThumb";
+import { makePhotoThumb, makeVideoThumb } from "@/lib/photoThumb";
 
 // Téléphone / tablette : peu de mémoire, la page plante si elle affiche plusieurs originaux ou vidéos à la fois
 export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-// Photos sans aperçu léger : réduites sur l'appareil, une seule à la fois
+// Fichiers sans aperçu léger (photo ou vidéo) : image fabriquée sur l'appareil, une seule à la fois
 let queue: Promise<unknown> = Promise.resolve();
-const shrink = (src: string, wanted: () => boolean) => {
+const shrink = (src: string, video: boolean, wanted: () => boolean) => {
   const job = queue.then(async () => {
     if (!wanted()) return null;
+    if (video) { const b = await makeVideoThumb(src, 8000); if (!b) throw new Error("vidéo"); return URL.createObjectURL(b); }
     const r = await fetch(src);
     if (!r.ok) throw new Error("photo");
     const b = await makePhotoThumb(await r.blob());
@@ -26,7 +27,7 @@ export type WallState = "load" | "slow" | "ok" | "err";
 // Vignette de la galerie : chargée à l'approche de l'écran, avec un état visible (en cours, lent, en échec)
 export default function WallMedia({ src: origin, video, heavy = false, onSmall, onSize, onState }: { src: string; video: boolean; heavy?: boolean; onSmall?: (url: string) => void; onSize: (w: number, h: number) => void; onState: (s: WallState) => void }) {
   const box = useRef<HTMLSpanElement>(null);
-  const [light] = useState(() => heavy && isPhone()); // original à réduire avant affichage
+  const [light] = useState(() => heavy && isPhone()); // aperçu à fabriquer avant affichage
   const [small, setSmall] = useState("");
   const src = light ? small : origin;
   const [near, setNear] = useState(false);
@@ -49,9 +50,9 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
   const told = useRef(false);
   useEffect(() => { if (near || told.current) { told.current = near; tell.current(near ? state : "ok"); } }, [near, state]);
   useEffect(() => {
-    if (!near || !light || small) return;
+    if (!near || !light || small || !origin) return;
     let on = true;
-    shrink(origin, () => on).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState("err"));
+    shrink(origin, video, () => on).then((u) => { if (!u) return; if (!on) { URL.revokeObjectURL(u); return; } setSmall(u); onSmall?.(u); }).catch(() => on && setState(video ? "ok" : "err")); // vidéo : le nom et le bouton lecture suffisent
     return () => { on = false; };
   }, [near, light]);
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function WallMedia({ src: origin, video, heavy = false, onSmall, 
 
   return (
     <span ref={box} className={`wm ${state}`}>
-      {near && src && state !== "err" && (video
+      {near && src && state !== "err" && (video && !light
         ? <video key={tries} src={`${src}#t=1`} muted playsInline preload="metadata" tabIndex={-1} onError={fail} onLoadedMetadata={(e) => { onSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight); setState("ok"); }} />
         : <img key={tries} src={src} alt="" onError={fail} onLoad={(e) => { onSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); setState("ok"); }} />)}
       {(state === "load" || state === "slow") && <i className="wm-spin" />}

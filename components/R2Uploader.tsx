@@ -2,7 +2,8 @@
 import { useRef, useState } from "react";
 import { CloudUpload, Film, Image as ImageIcon, Send, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { makePhotoThumb } from "@/lib/photoThumb";
+import { makePhotoThumb, makeVideoThumb } from "@/lib/photoThumb";
+import { again } from "@/lib/again";
 import { newUploadState, sendParts } from "@/lib/upload";
 
 type Draft = { fileId: string; name: string; mime?: string; size?: number; light?: string; replace?: number };
@@ -43,34 +44,42 @@ export default function R2Uploader({ d, replace, onDone, onMsg }: {
   async function one(file: File, key: string, rep?: number, manual?: File) {
     // Module vidéo chargé seulement au moment d'un envoi (lourd)
     const { makeLight, makeThumb, probe } = await import("@/lib/lightVersion");
-    const mime = file.type || (/\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4");
+    const mime = file.type || (/\.hei[cf]$/i.test(file.name) ? "image/heic" : /\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4");
     try {
       const p = mime.startsWith("video") || /\.(mov|mp4|m4v)$/i.test(file.name) ? await probe(file) : null;
       set(key, { step: "Envoi de l'original", pct: 0 });
       const main = await upload(d.id, file, { name: file.name, type: mime }, (pct) => set(key, { pct }));
       let light = "", thumb = "", warn = "";
+      let lightBlob: Blob | undefined;
+      const sendThumb = async (t: Blob | null) => { if (t) thumb = (await again(() => upload(d.id, t, { role: "thumb", slot: main.slot }, () => {})).catch(() => ({ key: "" }))).key; };
       if (p?.heavy || manual) {
         try {
           set(key, { step: manual ? "Version légère fournie" : "Fabrication de la version légère", pct: 0 });
           const blob = manual ?? await makeLight(file, p!, (pct) => set(key, { pct }));
           set(key, { step: "Envoi de la version légère", pct: 0 });
           light = (await upload(d.id, blob, { role: "light", slot: main.slot }, (pct) => set(key, { pct }))).key;
-          const t = await makeThumb(blob, p?.duration ?? 3);
-          if (t) thumb = (await upload(d.id, t, { role: "thumb", slot: main.slot }, () => {})).key;
+          lightBlob = blob;
+          await sendThumb(await makeThumb(blob, p?.duration ?? 3));
         } catch (e) {
           warn = `Pas de version légère (${(e as Error).message}). Tu peux en exporter une et la glisser avec l'original, nommée « ${file.name.replace(/\.[^.]+$/, "")}_light.mp4 ».`;
         }
       }
       if (p && !thumb && p.playable) {
-        const t = await makeThumb(file, p.duration);
-        if (t) thumb = (await upload(d.id, t, { role: "thumb", slot: main.slot }, () => {}).catch(() => ({ key: "" }))).key;
+        await sendThumb(await makeThumb(file, p.duration));
       }
       // Photo : vignette légère pour la galerie (sans elle, le client charge l'original)
       if (mime.startsWith("image")) {
         set(key, { step: "Création de l'aperçu", pct: 1 });
-        const t = await makePhotoThumb(file);
-        if (t) thumb = (await upload(d.id, t, { role: "thumb", slot: main.slot }, () => {}).catch(() => ({ key: "" }))).key;
+        await sendThumb(await makePhotoThumb(file));
+      } else if (!thumb && mime.startsWith("video")) {
+        // Deuxième façon : l'image prise par le lecteur vidéo du navigateur
+        set(key, { step: "Création de l'aperçu", pct: 1 });
+        const url = URL.createObjectURL(lightBlob ?? file);
+        await sendThumb(await makeVideoThumb(url).catch(() => null));
+        URL.revokeObjectURL(url);
       }
+      // Jamais de fichier sans aperçu sans le dire
+      if (!thumb && /^(image|video)/.test(mime)) warn = [warn, `Pas d'aperçu pour ce fichier : ton navigateur ne lit pas ce format, ou la connexion a coupé.${/hei[cf]/i.test(mime + file.name) ? " Photo HEIC : envoie-la depuis Safari, ou en JPEG." : ""}`].filter(Boolean).join(" ");
       await api(`livraisons/${d.id}/r2`, "POST", { action: "add", fileId: main.key, name: file.name.replace(/\.[^.]+$/, ""), mime, size: file.size, light, thumb, playable: p ? p.playable : true, replace: rep });
       set(key, { step: "ok", pct: 1, warn });
       onDone();

@@ -1,3 +1,4 @@
+import { noThumb } from "@/lib/noThumb";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { expiryOf } from "@/lib/frameio";
@@ -10,7 +11,7 @@ export const maxDuration = 30;
 // Livraison hébergée sur R2 :
 //  start / complete / abort : envoi d'un fichier en morceaux (le navigateur envoie directement à R2)
 //  add : fichier envoyé → brouillon (le client ne le voit pas encore)
-//  thumbLinks / thumbs : photos déjà envoyées sans vignette (adresses à lire, puis vignettes à enregistrer)
+//  thumbLinks / thumbs : photos et vidéos déjà envoyées sans vignette (adresses à lire, puis vignettes à enregistrer)
 //  unDraft : retirer un brouillon ; send : montrer les brouillons au client (le mail part ensuite depuis l'app)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   if (!r2Configured()) return NextResponse.json({ error: "R2 n'est pas configuré (variables R2_…)." }, { status: 500 });
@@ -41,8 +42,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     }
     if (b.action === "thumbLinks") {
       const files: DFile[] = d.purgedAt ? [] : JSON.parse(d.files || "[]");
-      const todo = files.filter((f) => f.mime?.startsWith("image") && !f.thumb && ownKey(f.fileId));
-      return NextResponse.json({ links: await Promise.all(todo.map(async (f) => ({ fileId: f.fileId, url: await fileUrl(f.fileId) }))) });
+      const todo = files.filter((f) => noThumb(f) && ownKey(f.fileId));
+      return NextResponse.json({ links: await Promise.all(todo.map(async (f) => ({ fileId: f.fileId, video: !f.mime?.startsWith("image"), url: await fileUrl(f.light || f.fileId) }))) });
     }
     if (b.action === "thumbs") {
       const items: { fileId: string; thumb: string }[] = Array.isArray(b.items) ? b.items.filter((x: { fileId?: unknown; thumb?: unknown }) => ownKey(x?.fileId) && ownKey(x?.thumb)) : [];

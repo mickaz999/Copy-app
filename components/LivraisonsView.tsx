@@ -9,7 +9,7 @@ import { copyText } from "@/lib/copy";
 import VoiceButton from "@/components/VoiceButton";
 import VoicePlayer from "@/components/VoicePlayer";
 import R2Uploader from "@/components/R2Uploader";
-import PhotoThumbs from "@/components/PhotoThumbs";
+import PhotoThumbs, { AutoThumbs } from "@/components/PhotoThumbs";
 import R2Usage from "@/components/R2Usage";
 
 type Project = { accountId: string; account: string; workspace: string; id: string; name: string; rootFolderId: string };
@@ -174,6 +174,7 @@ export function LivraisonsView({ agency }: { agency: boolean }) {
       <h1 className="title">tes <span className="accent">{agency ? "suivis agence." : "livraisons."}</span></h1>
       {agency && <p className="muted">Les commentaires laissés sur Frame.io par l&apos;agence arrivent en tâches « Modifs » dans le Planning.</p>}
       {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`} onClick={() => setMsg(null)}>{msg.text}</div>}
+      <AutoThumbs list={list ?? []} onMsg={setMsg} onDone={() => { load().catch(() => {}); }} />
 
       {info && !info.configured && <section className="settings-card warn"><p>Il manque <b>FRAMEIO_CLIENT_ID</b> et <b>FRAMEIO_CLIENT_SECRET</b> dans les variables Netlify.</p></section>}
       {info?.configured && !info.connected && (
