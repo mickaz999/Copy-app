@@ -74,6 +74,8 @@ export default function Livraison({ params }: { params: { token: string } }) {
   // Aperçus de la galerie : le client voit que ça charge, que c'est lent, ou que ça a échoué
   const [wm, setWm] = useState<Record<number, WallState>>({});
   const [playing, setPlaying] = useState(false);
+  // Adresses que cet appareil n'arrive pas à lire (HEVC sur certains Android / PC, fichier absent)
+  const [bad, setBad] = useState<string[]>([]);
   // Sur ordinateur, vidéo verticale : lecteur + aperçu réseau côte à côte
   const [wide, setWide] = useState(false);
   const [mock2, setMock2] = useState<Mock>("reel");
@@ -217,6 +219,10 @@ export default function Livraison({ params }: { params: { token: string } }) {
     img.src = cur.thumb;
   }
   const vertical = ratio < 1;
+  // Qualité choisie, sinon la première que l'appareil sait lire ; vide = aucune ne passe
+  const playable = (cur?.qualities ?? []).filter((x) => !bad.includes(x.url));
+  const source = (playable.find((x) => x.key === quality) ?? playable[0])?.url || (cur?.play && !bad.includes(cur.play) ? cur.play : "");
+  const noRead = !!cur?.ready && isVideo && !source;
   // Réseaux choisis à la création du lien, sinon selon le format de la vidéo
   // Aperçus réseaux : seulement ceux choisis dans la livraison (aucun par défaut)
   const mocks = MOCKS.filter(([k]) => k === "player" || !!d.networks?.includes(k));
@@ -371,16 +377,17 @@ export default function Livraison({ params }: { params: { token: string } }) {
             <div className="liv-quality">
               <span className="muted small">Qualité</span>
               {cur.qualities!.map((x) => (
-                <button key={x.key} className={(quality || cur.qualities![0].key) === x.key ? "on" : ""} onClick={() => { resumeAt.current = video.current?.currentTime ?? 0; setQuality(x.key); }}>{x.label}</button>
+                <button key={x.key} className={source === x.url ? "on" : ""} onClick={() => { resumeAt.current = video.current?.currentTime ?? 0; setQuality(x.key); }}>{x.label}</button>
               ))}
             </div>
           )}
           {cur?.unplayable && <div className="liv-wait"><span>Cette vidéo est dans un format professionnel que ton navigateur ne sait pas lire.<br />{cur.original ? "Télécharge-la pour la regarder." : cur.locked && !cur.old ? "Le téléchargement s'ouvre dès que tu la valides. Tu préfères la voir avant ? Demande-moi une version lisible ici." : "Demande-moi une version lisible ici."}</span></div>}
+          {noRead && <div className="liv-wait"><span>Cette vidéo ne se lit pas sur cet appareil.<br />{cur.original ? "Télécharge-la, ou ouvre ce lien sur un autre appareil." : "Ouvre ce lien sur un autre téléphone ou ordinateur, ou demande-moi une version plus légère."}<br /><button style={{ marginTop: 13 }} onClick={() => setBad([])}>Réessayer</button></span></div>}
           {!cur?.ready && !cur?.unplayable && <div className="liv-wait">Vidéo en cours de préparation sur Frame.io, réessaie dans quelques minutes.</div>}
           <div className={`liv-stage mock-${isVideo ? pm : "player"}`}>
-          {cur?.ready && (isVideo
+          {cur?.ready && !noRead && (isVideo
             ? <div className="mock-screen" onClick={() => { if (pm !== "player" && video.current) video.current.paused ? video.current.play() : video.current.pause(); }}>
-              <video key={`${cur.v}-${quality}`} ref={video} src={(cur.qualities?.find((x) => x.key === quality) ?? cur.qualities?.[0])?.url || cur.play} poster={cur.thumb || undefined} controls={pm === "player"} playsInline preload="auto" loop={pm !== "player" && pm !== "youtube"}
+              <video key={`${cur.v}-${quality}-${bad.length}`} ref={video} src={source} onError={(e) => { if ((e.currentTarget.error?.code ?? 0) >= 3) setBad((l) => (l.includes(source) ? l : [...l, source])); }} poster={cur.thumb || undefined} controls={pm === "player"} playsInline preload="auto" loop={pm !== "player" && pm !== "youtube"}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
                 // Téléchargement non autorisé : on retire l'option du menu du lecteur et le clic droit
                 // Le lecteur lit une version recompressée par Frame.io : le téléchargement passe uniquement par le bouton (fichier original)
