@@ -462,8 +462,9 @@ export default function Livraison({ params }: { params: { token: string } }) {
           </div>
           {dual && <MockPhone key={`${cur.v}-${sel}`} kind={sel} src={cur.play} poster={cur.thumb} d={d} />}
           </div>
+          {/* En grand depuis la galerie : la bande est masquée, on ne la crée pas (500 vignettes en double sinon) */}
           {gallery
-            ? (
+            ? wall ? null : (
               <div className="liv-gallery">
                 {d.versions.map((x, i) => {
                   const todo = d.comments.filter((c) => c.version === x.v && !c.resolved).length;
