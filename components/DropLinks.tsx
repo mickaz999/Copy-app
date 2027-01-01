@@ -65,8 +65,8 @@ export default function DropLinks({ projects, r2 = false }: { projects: FramePro
     <section>
       <div className="sc-head"><CloudUpload size={18} /> <h3>Liens de dépôt de rushs</h3></div>
       <p className="muted small">{r2
-        ? "Le client dépose ses fichiers sur une page à tes couleurs. Tu reçois une notification, une tâche « Dérusher » est créée, et tu les télécharges ici. Gardés 7 jours."
-        : "Le client dépose ses fichiers sur une page à tes couleurs ; ils arrivent directement dans un dossier Frame.io. Tu reçois une notification et une tâche « Dérusher » est créée."}</p>
+        ? "Le client dépose ses fichiers sur une page à tes couleurs. Tu reçois une notification et tu les télécharges ici. Gardés 7 jours."
+        : "Le client dépose ses fichiers sur une page à tes couleurs ; ils arrivent directement dans un dossier Frame.io. Tu reçois une notification."}</p>
       {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`} onClick={() => setMsg(null)}>{msg.text}</div>}
 
       {!draft && <div className="row"><button className="primary" onClick={() => setDraft({ storage: r2 ? "r2" : "frame", title: "", client: "", message: "", accountId: "", folderId: "", folderName: "", newFolder: "", create: true })}><Plus size={15} /> Nouveau lien de dépôt</button></div>}
