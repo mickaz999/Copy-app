@@ -1981,7 +1981,7 @@ button.todo-check.on:not(.primary) { background: var(--green) !important; border
 .chip.event[draggable="true"] { cursor: grab; }
 /* Vue mois : jours passés noircis */
 .cal-month .day.past { background: rgba(0,0,0,.55) !important; }
-.cal-month .day.past > :not(.dnum):not(.num) { opacity: .28; filter: grayscale(.6); transition: opacity .15s; }
+.cal-month .day.past > :not(.dnum):not(.day-top), .cal-month .day.past > .day-top > :not(.num) { opacity: .28; filter: grayscale(.6); transition: opacity .15s; }
 .cal-month .day.past:hover > * { opacity: .8; filter: none; }
 .cal-month .span-bar.past { opacity: .28; filter: grayscale(.6); }
 .cal-month .span-bar.past:hover { opacity: .8; filter: none; }
@@ -2960,4 +2960,24 @@ button.pick-on:not(.primary):not(.ghost):not(.x):not(.y), button.pick-on:not(.pr
   .mc-top { padding-top: calc(8px + env(safe-area-inset-top, 0px)); } .mc-top .mc-x { order: -1; padding: 8px; } .mc .mc-send-top { display: inline-flex; align-items: center; gap: 5px; } .mc .mc-send { display: none; }
   .mc-line input, .mc-line select, .mc-body { font-size: 16px; } .mc-chip button, .mc-file button { width: 30px; height: 30px; } .mc-bar { justify-content: space-between; } .mc-bar .ghost { padding: 11px 9px; } .mc-bar .mc-trash { margin-left: 0; }
   body:has(.mc) .tabbar { display: none; }
+}
+
+/* Mois : en-tête de jour à hauteur fixe, pour que les barres de plusieurs jours (.span-layer.month) passent toujours dessous */
+.day-top { display: flex; align-items: center; gap: 5px; height: 27px; min-width: 0; }
+.day-top .num { flex: none; } .day-top .blk-badge { min-width: 0; overflow: hidden; } .day-top .rdv-lock { flex: none; }
+.blk-badge i { font-style: normal; } .blk-badge .blk-mini { display: none; }
+@media (max-width: 1500px) { .day-top .blk-full { display: none; } .day-top .blk-mini { display: inline; } }
+/* Cases étroites : compteur sur sa propre ligne */
+@media (max-width: 1200px) {
+  .day-top { display: grid; grid-template: 22px 18px / auto 1fr; gap: 2px 0; height: 44px; }
+  .day-top .blk-badge { grid-area: 2 / 1 / 3 / -1; justify-self: start; max-width: 100%; margin: 0 !important; }
+  .day-top .rdv-lock { grid-area: 1 / 2; justify-self: end; margin: 0 !important; }
+  .span-layer.month { margin-top: 51px; }
+}
+@media (max-width: 760px) {
+  .day-top { grid-template-rows: 20px 14px; height: 38px; }
+  .cal .day .day-top .blk-badge { padding: 0 3px; letter-spacing: -.02em; }
+  .span-layer.month { margin-top: 42px; }
+  /* Peu de place : le nom d'abord, sans « J-3 » ni icône de répétition (les pointillés suffisent) */
+  .cal-month .chip .countdown, .cal-month .chip .rep-lead, .cal-month .chip .rep { display: none; }
 }
