@@ -131,7 +131,7 @@ export function toGoogleEvent(b: { title: string; allDay: boolean; start: string
 // Envoie un mail depuis le compte Gmail connecté
 export type MailAttachment = { name: string; type: string; data: Uint8Array };
 
-export type ThreadOpts = { threadId?: string; msgId?: string; inReplyTo?: string };
+export type ThreadOpts = { threadId?: string; msgId?: string; inReplyTo?: string; cc?: string; bcc?: string };
 
 export async function sendGmail(accountId: string, to: string, subject: string, html: string, retried = false, from = "", attachments: MailAttachment[] = [], thread: ThreadOpts = {}): Promise<{ id: string; threadId: string }> {
   const token = await accessToken(accountId);
@@ -143,7 +143,9 @@ export async function sendGmail(accountId: string, to: string, subject: string, 
   const mime = [
     // Adresse d'envoi : doit être un alias « Envoyer en tant que » validé dans Gmail
     ...(from ? [`From: ${from}`] : []),
-    `To: ${to}`,
+    ...(to ? [`To: ${to}`] : []),
+    ...(thread.cc ? [`Cc: ${thread.cc}`] : []),
+    ...(thread.bcc ? [`Bcc: ${thread.bcc}`] : []),
     `Subject: =?UTF-8?B?${b64(subject)}?=`,
     // Fil de conversation : les relances répondent au premier mail
     ...(thread.msgId ? [`Message-ID: ${thread.msgId}`] : []),
@@ -151,10 +153,12 @@ export async function sendGmail(accountId: string, to: string, subject: string, 
     "MIME-Version: 1.0",
     ...(attachments.length ? mixedBody(html, attachments) : ['Content-Type: text/html; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(html)]),
   ].join("\r\n");
-  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+  // Gros mail (pièces jointes) : Gmail demande l'adresse d'envoi de fichiers
+  const big = mime.length > 4e6 && !thread.threadId;
+  const res = await fetch(`https://gmail.googleapis.com/${big ? "upload/" : ""}gmail/v1/users/me/messages/send${big ? "?uploadType=media" : ""}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ raw: Buffer.from(mime).toString("base64url"), ...(thread.threadId ? { threadId: thread.threadId } : {}) }),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": big ? "message/rfc822" : "application/json" },
+    body: big ? mime : JSON.stringify({ raw: Buffer.from(mime).toString("base64url"), ...(thread.threadId ? { threadId: thread.threadId } : {}) }),
   });
   if (res.status === 401 && !retried) {
     tokenCache.delete(accountId);

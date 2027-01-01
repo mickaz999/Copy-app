@@ -512,3 +512,22 @@ model BlockSettings {
   offs     String @default("{}") // demi-journées off : { midday: "HH:MM", target: n par semaine, days: { "YYYY-MM-DD": "am" | "pm" | "day" } }
   stream   String @default("{}") // réserve stream : { days: [minutes ×7], cal: id de l'agenda des lives, overrides: { "YYYY-MM-DD": minutes } }
 }
+
+// Mails écrits à la main dans la page Mails : brouillons et messages envoyés
+model Mail {
+  id        String    @id @default(cuid())
+  status    String    @default("draft") // draft | sending | sent
+  sender    String    @default("") // « id du compte Google|adresse d'expéditeur » ; vide = réglage par défaut
+  to        String    @default("[]") // JSON [adresse]
+  cc        String    @default("[]")
+  bcc       String    @default("[]")
+  subject   String    @default("")
+  html      String    @default("") // message sans la signature (ajoutée à l'envoi)
+  files     String    @default("[]") // JSON [{ key, name, type, size }] : sur R2 jusqu'à l'envoi
+  error     String    @default("") // dernier échec d'envoi
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, updatedAt])
+}
