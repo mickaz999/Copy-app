@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { runCron } from "@/lib/notify";
-import { mergeDropTasks, pullFrameComments, purgeExpiredDeliveries, remindEmptyDrops, remindExpiringDeliveries } from "@/lib/deliveryTasks";
+import { pullFrameComments, purgeExpiredDeliveries, remindEmptyDrops, remindExpiringDeliveries } from "@/lib/deliveryTasks";
 import { frameConnected } from "@/lib/frameio";
 import { purgeTransfers } from "@/lib/transfers";
 import { autoPlaceToday, parisNow } from "@/lib/autoPlace";
@@ -27,10 +27,9 @@ export async function GET(req: Request) {
     // Entre minuit et 1 h (heure de Paris) : les tâches du jour oubliées sont placées sur le planning
     if (parisNow().slice(11, 13) === "00") await step(autoPlaceToday().then((n) => { if (n) log.push(`${n} tâche(s) du jour placée(s) automatiquement`); }), "placement minuit");
     log.push(...(await runCron(url.origin)));
-    // Tâches secondaires (Frame.io, fusion, purge) : limitées à 10 s pour ne pas tourner jusqu'au timeout
+    // Tâches secondaires (Frame.io, purge) : limitées à 10 s pour ne pas tourner jusqu'au timeout
     const secondary = Promise.all([
       step(frameConnected().then(async (ok) => { if (ok) { const n = await pullFrameComments(); if (n) log.push(`${n} retour(s) Frame.io`); } }), "Frame.io"),
-      step(mergeDropTasks().then((n) => { if (n) log.push(`${n} tâche(s) « Dérusher » en double fusionnée(s)`); }), "fusion dérush"),
       step(purgeR2().then((n) => { if (n) log.push(`${n} fichier(s) R2 supprimé(s) (fin de conservation)`); }), "purge R2"),
       step(purgeExpiredDrops().then((n) => { if (n) log.push(`${n} lien(s) de dépôt expiré(s) supprimé(s)`); }), "purge dépôts"),
       step(snapshotR2().then((t) => { if (t) log.push(t); }), "relevé R2"),

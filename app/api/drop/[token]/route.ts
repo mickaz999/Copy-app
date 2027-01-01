@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { dropExpiry, ensurePath, startUpload } from "@/lib/frameio";
 import { getSettings, sendPush } from "@/lib/notify";
-import { dropTask } from "@/lib/deliveryTasks";
 import { spaceFor, spacePath } from "@/lib/clients";
 import { completeUpload, freeKey, RUSH_DAYS, safeName, startUpload as r2Start } from "@/lib/r2";
 
@@ -19,7 +18,7 @@ export async function GET(_: Request, { params }: { params: { token: string } })
   return NextResponse.json({ keepDays: l.storage === "r2" ? RUSH_DAYS : 0, space: spacePath(await spaceFor(l.client)), notes: l.notes.map((n) => ({ text: n.text, audio: !!n.audio, author: n.author, createdAt: n.createdAt })), expiresAt: dropExpiry(l), title: l.title, client: l.client, message: l.message, files: l.files.map((f) => ({ name: f.name, size: f.size, author: f.author, createdAt: f.createdAt })) });
 }
 
-// start : prépare l'envoi d'un fichier sur Frame.io ; done : fichier reçu ; finish : fin d'un envoi groupé (notification + tâche)
+// start : prépare l'envoi d'un fichier sur Frame.io ; done : fichier reçu ; finish : fin d'un envoi groupé (notification)
 export async function POST(req: Request, { params }: { params: { token: string } }) {
   const l = await find(params.token);
   if (!l || !l.active) return NextResponse.json({ error: "Ce lien de dépôt n'est plus actif." }, { status: 404 });
@@ -80,11 +79,10 @@ export async function POST(req: Request, { params }: { params: { token: string }
     const total = Number(b.total) || 0;
     const who = author || l.client || "Le client";
     const s = await getSettings();
-    // Notification et tâche « Dérusher » (une seule par lien, les nouveaux fichiers en sous-tâches) en parallèle
-    await Promise.all([
-      s.pushEnabled ? sendPush({ title: `Rushs reçus · ${l.title}`, body: `${who} a déposé ${names.length} fichier${names.length > 1 ? "s" : ""} (${gb(total)}).`, url: "/depots", tag: `drop-${l.id}-${Date.now()}` }).catch(() => {}) : null,
-      dropTask(l, names, who, total).catch(() => {}),
-    ]);
+    const msg = { title: `Rushs reçus · ${l.title}`, body: `${who} a déposé ${names.length} fichier${names.length > 1 ? "s" : ""} (${gb(total)}).`, url: "/depots", tag: `drop-${l.id}-${Date.now()}` };
+    // Toujours dans la boîte de l'app ; sur le téléphone seulement si les notifications sont activées
+    if (s.pushEnabled) await sendPush(msg).catch(() => {});
+    else await db.notice.create({ data: { title: msg.title, body: msg.body, url: msg.url, ref: msg.tag } }).catch(() => {});
     return NextResponse.json({ ok: true });
   }
   return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
