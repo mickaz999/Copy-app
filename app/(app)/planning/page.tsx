@@ -848,7 +848,7 @@ export default function Planning() {
     const cls = b.used > b.free ? "over" : b.used === b.free ? "full" : "";
     const tip = b.used > b.free ? `Journée surchargée : ${fmtBlocks(b.used)} blocs de tâches pour ${b.free} dispo` : `${fmtBlocks(b.used)} bloc${b.used > 1 ? "s" : ""} de tâches sur ${b.free} dispo (50 min + 10 min de pause)`;
     const streamTip = st.source === "agenda" ? " · stream calé dans l'agenda" : st.minutes ? ` · ${fmtStream(st.minutes)} de stream réservées` : "";
-    return <span className={`blk-badge ${cls} ${st.source === "exception" ? "exc" : ""}`} title={`${tip}${streamTip} · clic : stream de ce jour`} onClick={open} role="button">{b.free - b.used >= 0 ? `${fmtBlocks(b.free - b.used)} restant${b.free - b.used >= 2 ? "s" : ""}` : `${fmtBlocks(b.used - b.free)} en trop`}</span>;
+    return <span className={`blk-badge ${cls} ${st.source === "exception" ? "exc" : ""}`} title={`${tip}${streamTip} · clic : stream de ce jour`} onClick={open} role="button">{b.free - b.used >= 0 ? <>{fmtBlocks(b.free - b.used)}<i className="blk-full">&nbsp;restant{b.free - b.used >= 2 ? "s" : ""}</i><i className="blk-mini">&nbsp;rest.</i></> : <>{fmtBlocks(b.used - b.free)}<i className="blk-full">&nbsp;en trop</i><i className="blk-mini">&nbsp;trop</i></>}</span>;
   };
 
   // Tâche Clients terminée : demander quelle(s) vidéo(s) Frame.io correspondent
@@ -1226,7 +1226,7 @@ export default function Planning() {
                       onClick={() => newTask(k)}
                       {...dropProps(k)}
                     >
-                      <span className="num">{d.getDate()}</span> <BlkBadge k={k} /><BlockBtn k={k} />
+                      <div className="day-top"><span className="num">{d.getDate()}</span><BlkBadge k={k} /><BlockBtn k={k} /></div>
                       <div style={{ height: depth[ci] * SPAN_ROW }} />
                       <DayNote k={k} />
                       {k === today && lateTasks.filter((t) => !multiTask(t) || !onDay(t, k)).map((t) => <TaskChip key={`late-${t.id}`} t={t} late />)}
